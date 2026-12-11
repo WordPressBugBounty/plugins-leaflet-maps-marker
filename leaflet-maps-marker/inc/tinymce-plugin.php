@@ -232,7 +232,7 @@ function buildMarkersList($array){
 			if ($one['icon'] == NULL) {
 				$list_entry = '<img src="' . LEAFLET_PLUGIN_URL  . '/leaflet-dist/images/marker.png" title="' . $title . '" />';
 			} else {
-				$list_entry = '<img src="' . LEAFLET_PLUGIN_ICONS_URL . '/' . $one['icon'] . '" title="' . $title . '"/>';
+				$list_entry = '<img src="' . esc_url(LEAFLET_PLUGIN_ICONS_URL . '/' . lmm_sanitize_icon($one['icon'])) . '" title="' . $title . '"/>';
 			}
 		} else {
 			$title = __('Layer','leaflet-maps-marker'). ' ID ' . $one['id'];

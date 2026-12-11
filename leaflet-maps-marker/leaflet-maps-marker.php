@@ -25,30 +25,35 @@
 |.._(                  `-----'                                      `-|
 +----+-----+-----+-----+-----+----+-----+-----+-----+-----+-----+-----+
 ASCII Map (C) 1998 Matthew Thomas (freely usable as long as this line is included)
-Plugin Name: Leaflet Maps Marker
+Plugin Name: Maps Marker Lite (formerly Leaflet Maps Marker)
 Plugin URI: https://www.mapsmarker.com
-Description: The most comprehensive & user-friendly mapping solution for WordPress (Attention: Leaflet Maps Marker has earned its retirement & is no longer supported - existing users get a parting gift: a coupon code for an unexpiring Maps Marker Pro license - for a limited time only, get yours now! Read more & get your coupon code at https://www.mapsmarker.com/v3.12.9)
+Description: Maps with markers and layers on OpenStreetMap and Leaflet. Back in development: the next major version is built on the code of Maps Marker Pro. Need more features today? Maps Marker Pro takes over your maps, 10% off with the code LMM-UPGRADE - read more at https://www.mapsmarker.com/upgrade-from-leaflet-maps-marker/
 Tags: map, maps, Leaflet, OpenStreetMap, geoJSON, json, jsonp, OSM, travelblog, opendata, open data, opengov, open government, ogdwien, WMTS, location, geo, geo-mashup, geocoding, geolocation, travel, mapnick, osmarender, mapquest, geotag, geocaching, gpx, OpenLayers, mapping, bikemap, coordinates, geocode, geocoding, geotagging, latitude, longitude, position, route, tracks, google maps, googlemaps, gmaps, google map, google map short code, google map widget, google maps v3, google earth, gmaps, ar, augmented-reality, wms, web map service, geocache, geocaching, qr, qr code, fullscreen, marker, marker icons, layer, multiple markers, karte, blogmap, geocms, geographic, routes, tracks, directions, navigation, routing, location plan, YOURS, yournavigation, ORS, openrouteservice, widget, bing, bing maps, microsoft, map short code, map widget, cross-browser, fully documented, traffic, bike lanes, map short code, custom marker text, custom marker icons and text, gpx
-Version: 3.12.10
+Version: 3.13
 Author: MapsMarker.com e.U.
 Author URI: https://www.mapsmarker.com
-Requires at least: 3.3
-Tested up to: 6.9
+Text Domain: leaflet-maps-marker
+Domain Path: /languages
+Requires at least: 5.0
+Requires PHP: 7.4
+Tested up to: 7.2
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Copyright 2011-2025 - MapsMarker.com e.U. - All rights reserved
 MapsMarker &reg;
 
-This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License v2 as published by the Free Software Foundation. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You have received a copy of the full GNU General Public License along with this program (see file licence-gpl20.txt)
+This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 2 of the License, or (at your option) any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You have received a copy of the full GNU General Public License along with this program (see file license-gpl20.txt)
 */
 //info prevent file from being accessed directly
 if (basename($_SERVER['SCRIPT_FILENAME']) == 'leaflet-maps-marker.php') { die ("Please do not access this file directly. Thanks!<br/><a href='https://www.mapsmarker.com/go'>www.mapsmarker.com</a>"); }
 
 function lmm_register_activation_hook_free() {
 	global $wp_version;
-	if (version_compare($wp_version,"3.3","<")){
-		exit('[Leaflet Maps Marker Plugin - installation failed!]: WordPress Version 3.3 or higher is needed for this plugin (you are using version '.$wp_version.') - please upgrade your WordPress installation!');
+	if (version_compare($wp_version,"5.0","<")){
+		exit('[Maps Marker Lite Plugin - installation failed!]: WordPress Version 5.0 or higher is needed for this plugin (you are using version '.esc_html($wp_version).') - please upgrade your WordPress installation!');
 	}
-	if (version_compare(phpversion(),"5.2","<")){
-		exit('[Leaflet Maps Marker Plugin - installation failed]: PHP 5.2 is needed for this plugin (you are using PHP '.phpversion().'; note: support for PHP 4 has been officially discontinued since 2007-12-31!) - please upgrade your PHP installation!');
+	if (version_compare(phpversion(),"7.4","<")){
+		exit('[Maps Marker Lite Plugin - installation failed]: PHP 7.4 or higher is needed for this plugin (you are using PHP '.esc_html(phpversion()).') - please upgrade your PHP installation!');
 	}
 }
 register_activation_hook( __FILE__, 'lmm_register_activation_hook_free' );
@@ -58,17 +63,130 @@ function lmm_register_deactivation_hook_free() {
 }
 register_deactivation_hook( __FILE__, 'lmm_register_deactivation_hook_free' );
 
+/**
+ * Returns the basemap if the scripts of the maps define it, otherwise the fallback.
+ * The name is written into JavaScript as a variable name, so nothing else may pass (stored XSS).
+ */
+function lmm_sanitize_basemap( $basemap, $fallback = 'osm_mapnik' ) {
+	$basemaps = array( 'osm_mapnik', 'stamen_terrain', 'stamen_toner', 'stamen_watercolor', 'googleLayer_roadmap', 'googleLayer_satellite', 'googleLayer_hybrid', 'googleLayer_terrain', 'bingaerial', 'bingaerialwithlabels', 'bingroad', 'ogdwien_basemap', 'ogdwien_satellite', 'mapbox', 'mapbox2', 'mapbox3', 'custom_basemap', 'custom_basemap2', 'custom_basemap3', 'empty_basemap' );
+	if ( in_array( $basemap, $basemaps, true ) ) {
+		return $basemap;
+	}
+	return in_array( $fallback, $basemaps, true ) ? $fallback : 'osm_mapnik';
+}
+
+/**
+ * Returns the file name of a marker icon, or an empty string (the standard icon) if it contains
+ * characters that could leave an HTML attribute, a JavaScript string or the folder of the icons (stored XSS).
+ */
+function lmm_sanitize_icon( $icon ) {
+	$icon = (string) $icon;
+	return preg_match( '/[<>"\'`\\\\\/\x00-\x1f]/', $icon ) ? '' : $icon;
+}
+
+/**
+ * Removes markup that is not allowed in popup texts, unless the filter is switched off in the settings.
+ * Same list of tags as for the popups of the maps (inc/showmap.php).
+ */
+function lmm_kses_popuptext( $popuptext ) {
+	global $allowedposttags;
+	$lmm_options = get_option( 'leafletmapsmarker_options' );
+	if ( isset( $lmm_options['wp_kses_status'] ) && $lmm_options['wp_kses_status'] != 'enabled' ) {
+		return $popuptext;
+	}
+	$additionaltags = array('iframe' => array('id' => true,'name' => true,'src' => true,'class' => true,'style' => true,'frameborder' => true,'scrolling' => true,'align' => true,'width' => true,'height' => true,'marginwidth' => true,'marginheight' => true),'style' => array('media' => true,'scoped' => true,'type' => true),'input' => array('accept' => true,'align' => true,'alt' => true,'autocomplete' => true,'autofocus' => true,'checked' => true,'dirname' => true,'disabled' => true,'form' => true,'formaction' => true,'formenctype' => true,'formmethod' => true,'formnovalidate' => true,'formtarget' => true,'height' => true,'id' => true,'list' => true,'max' => true,'maxlength' => true,'min' => true,'multiple' => true,'name' => true,'pattern' => true,'placeholder' => true,'readonly' => true,'required' => true,'size' => true,'src' => true,'step' => true,'type' => true,'value' => true,'width' => true), 'source' => array('type' => true,'src' => true));
+	return wp_kses( $popuptext, array_merge( $allowedposttags, $additionaltags ) );
+}
+
+/**
+ * The plugin is called "Maps Marker Lite" since 3.13, before that "Leaflet Maps Marker". The texts
+ * of the plugin keep the old name in their source, so that their existing translations stay in use;
+ * this filter shows the new name in them. Left as they are: a text that uses the new name itself,
+ * and a text that says "formerly Leaflet Maps Marker" - both mention the old name on purpose.
+ */
+function lmm_plugin_name_in_texts( $translation, $text, $domain ) {
+	if ( $domain !== 'leaflet-maps-marker' || strpos( $translation, 'Leaflet Maps Marker' ) === false || strpos( $text, 'Maps Marker Lite' ) !== false || strpos( $text, 'formerly Leaflet Maps Marker' ) !== false ) {
+		return $translation;
+	}
+	return str_replace( 'Leaflet Maps Marker', 'Maps Marker Lite', $translation );
+}
+add_filter( 'gettext', 'lmm_plugin_name_in_texts', 10, 3 );
+
+//info: landing page for the upgrade to Maps Marker Pro - same offer as in readme.txt
+define ("LEAFLET_UPGRADE_URL", "https://www.mapsmarker.com/upgrade-from-leaflet-maps-marker/?utm_source=leaflet-maps-marker&utm_medium=plugin&utm_campaign=lmm-upgrade");
+//info: release post of a version of this plugin: append the version, e.g. mapsmarker.com/lmm-v3.13 - mapsmarker.com/v<version> belongs to Maps Marker Pro
+define ("LEAFLET_RELEASE_NOTES_URL", "https://www.mapsmarker.com/lmm-v");
+//info: news of www.mapsmarker.com for the dashboard widget and the RSS links - the feed service used until 3.12.10 was discontinued
+define ("LEAFLET_NEWS_FEED_URL", "https://www.mapsmarker.com/feed/?post_type=news");
+//info: release posts of this plugin - www.mapsmarker.com keeps them out of its news feed
+define ("LEAFLET_NEWS_FEED_URL_LITE", "https://www.mapsmarker.com/feed/?post_type=news&category_name=free-version-releases");
+
+/**
+ * The three newest posts of www.mapsmarker.com for the dashboard widget, each with date, link and title.
+ *
+ * Read through the HTTP API of WordPress (fetch_feed()), so that proxy settings, blocked hosts and
+ * its filters apply. The result is kept for twelve hours; an empty result (server not reachable)
+ * for one hour, so that the dashboard does not wait for the server with every visit.
+ *
+ * @return array[]
+ */
+function lmm_dashboard_news() {
+	$news = get_transient( 'leafletmapsmarker_dashboard_news' );
+	if ( is_array( $news ) ) {
+		return $news;
+	}
+	include_once ABSPATH . WPINC . '/feed.php';
+	add_action( 'wp_feed_options', 'lmm_dashboard_news_timeout' );
+	$posts = array();
+	// One request per feed: a feed that fails must not hide the posts of the other one
+	foreach ( array( LEAFLET_NEWS_FEED_URL, LEAFLET_NEWS_FEED_URL_LITE ) as $url ) {
+		$feed = fetch_feed( $url );
+		if ( is_wp_error( $feed ) ) {
+			continue;
+		}
+		foreach ( $feed->get_items( 0, 3 ) as $item ) {
+			$link = (string) $item->get_permalink();
+			if ( $link === '' ) {
+				continue;
+			}
+			$posts[ $link ] = array(
+				'time'  => (int) $item->get_date( 'U' ),
+				'date'  => (string) $item->get_date( 'j F Y' ),
+				'link'  => add_query_arg( 'ref', 'dashboard', $link ),
+				// SimplePie returns the title encoded; markup inside it is dropped, the widget prints plain text
+				'title' => wp_strip_all_tags( html_entity_decode( (string) $item->get_title(), ENT_QUOTES, 'UTF-8' ) ),
+			);
+		}
+	}
+	remove_action( 'wp_feed_options', 'lmm_dashboard_news_timeout' );
+	$news = array_values( $posts );
+	usort( $news, 'lmm_dashboard_news_newest_first' );
+	$news = array_slice( $news, 0, 3 );
+	set_transient( 'leafletmapsmarker_dashboard_news', $news, empty( $news ) ? HOUR_IN_SECONDS : 12 * HOUR_IN_SECONDS );
+	return $news;
+}
+function lmm_dashboard_news_timeout( $feed ) {
+	//info: the request runs while the dashboard is built - do not wait the 10 seconds of the default
+	$feed->set_timeout( 5 );
+}
+function lmm_dashboard_news_newest_first( $a, $b ) {
+	if ( $a['time'] === $b['time'] ) {
+		return 0;
+	}
+	return $a['time'] < $b['time'] ? 1 : -1;
+}
+
 //info: die if old pro version is active
 if ( is_admin() ) {
 	include_once( ABSPATH . 'wp-admin' . DIRECTORY_SEPARATOR . 'includes' . DIRECTORY_SEPARATOR . 'plugin.php' );
 	if (is_plugin_active('leaflet-maps-marker-pro/leaflet-maps-marker.php') || (is_plugin_active('maps-marker-pro/maps-marker-pro.php') || class_exists('Maps_Marker_Pro')) ) {
 		if (!is_multisite()) {
-			exit('[Leaflet Maps Marker - activation failed]: Please deactivate "Maps Marker Pro" first before downgrading to (outdated) "Leaflet Maps Marker" (<a href="https://www.mapsmarker.com/v3.12.9" target="_blank">click here for more details</a>)');
+			exit('[Maps Marker Lite - activation failed]: Please deactivate "Maps Marker Pro" first before downgrading to "Maps Marker Lite" (<a href="' . esc_url(LEAFLET_UPGRADE_URL) . '" target="_blank">click here for more details</a>)');
 		} else {
 			if (is_network_admin()) {
-				echo 'Network wide activation of the (outdated) plugin "Leaflet Maps Marker" failed as the plugin "Maps Marker Pro" is still active on subsites. Please activate "Leaflet Maps Marker" on desired subsites only!<br/><a href="https://www.mapsmarker.com/v3.12.9" target="_blank">Click here for more details</a>';
+				echo 'Network wide activation of the plugin "Maps Marker Lite" failed as the plugin "Maps Marker Pro" is still active on subsites. Please activate "Maps Marker Lite" on desired subsites only!<br/><a href="' . esc_url(LEAFLET_UPGRADE_URL) . '" target="_blank">Click here for more details</a>';
 			} else {
-				echo 'Too bad you want to use the (outdated) free version again :-( Please deactivate "Maps Marker Pro" first before downgrading to "Leaflet Maps Marker" (<a href="https://www.mapsmarker.com/v3.12.9" target="_blank">click here for more details</a>)!';
+				echo 'Too bad you want to use the free version again :-( Please deactivate "Maps Marker Pro" first before downgrading to "Maps Marker Lite" (<a href="' . esc_url(LEAFLET_UPGRADE_URL) . '" target="_blank">click here for more details</a>)!';
 			}
 		}
 	}
@@ -136,8 +254,6 @@ class Leafletmapsmarker
 		if ($version_before_update != '0') {
 			add_action( 'admin_enqueue_scripts', array( $this, 'lmm_update_pointer_admin_scripts' ),1001);
 		}
-		//info: add features pointers
-		add_action( 'admin_enqueue_scripts', array( $this, 'lmm_feature_pointer_admin_scripts' ),1002);
 		//info: multisite only - delete tables+options+files if blog deleted from network admin
 		if ( is_multisite() ) {
 			add_action('delete_blog', array( &$this,'lmm_delete_multisite_blog' ));
@@ -175,16 +291,14 @@ class Leafletmapsmarker
 		$plugin = plugin_basename(__FILE__);
 		if ($file == $plugin) {
 			$go_pro_link = '<a style="float:left;" href="' . LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade" title="' . esc_attr__('Upgrade to pro version for even more features - click here to find out how you can start a free 30-day-trial easily','leaflet-maps-marker') . '"><img style="margin-top:4px;margin-right:5px;" src="' . LEAFLET_PLUGIN_URL . 'inc/img/pro-upgrade.png" width="80" height="15" alt="go pro"></a>';
-			$affiliate_link = '<a style="text-decoration:none;" title="' . esc_attr__('MapsMarker affiliate program - sign up now and receive commissions up to 50%!','leaflet-maps-marker') . '" href="https://affiliates.mapsmarker.com/" target="_blank"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-affiliates.png" width="16" height="16" alt="affiliates"></a>';
-			$reseller_link = '<a style="text-decoration:none;" title="' . esc_attr__('MapsMarker reseller program - re-sell with a 20% discount!','leaflet-maps-marker') . '" href="https://www.mapsmarker.com/reseller" target="_blank"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-resellers.png" width="16" height="16" alt="resellers"></a>';
 			$rate_link = '<a style="text-decoration:none;" href="https://www.mapsmarker.com/reviews" target="_blank" title="' . esc_attr__('please rate this plugin on wordpress.org','leaflet-maps-marker') . '"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-star.png" width="16" height="16" alt="ratings"></a>';
 			$translation_link = '<a href="https://translate.mapsmarker.com/" target="_blank" title="' . esc_attr__('translations','leaflet-maps-marker') . '"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-translations.png" width="16" height="16" alt="translations"></a>';
 			$hackerone_link = '<a href="https://www.mapsmarker.com/hackerone" target="_blank" title="' . esc_attr__('Bounty Hunters wanted! Find security bugs to earn cash and licenses','leaflet-maps-marker') . '"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-hackerone.png" width="16" height="16" alt="hackerone"></a>';
 			$fbook_link = '<a href="https://facebook.com/mapsmarker" target="_blank" title="' . esc_attr__('Follow MapsMarker on Facebook','leaflet-maps-marker') . '"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-facebook.png" width="16" height="16" alt="facebook"></a>';
 			$twitter_link = '<a href="https://twitter.com/mapsmarker" target="_blank" title="' . esc_attr__('Follow @MapsMarker on Twitter','leaflet-maps-marker') . '"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-twitter.png" width="16" height="16" alt="twitter"></a>';
-			$rss_link = '<a href="https://feeds.feedburner.com/MapsMarker" target="_blank" title="RSS"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-rss.png" width="16" height="16" alt="rss"></a>';
+			$rss_link = '<a href="' . esc_url(LEAFLET_NEWS_FEED_URL) . '" target="_blank" title="RSS"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-rss.png" width="16" height="16" alt="rss"></a>';
 			$rss_email_link = '<a href="https://www.mapsmarker.com/newsletter" target="_blank" title="Newsletter"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-rss-email.png" width="16" height="16" alt="rss-email"></a>';
-			$links[] = $go_pro_link . $affiliate_link . '&nbsp;' . $reseller_link . '&nbsp;' . $rate_link . '&nbsp;' . $translation_link . '&nbsp;&nbsp;' . $hackerone_link . '&nbsp;&nbsp;' . $fbook_link . '&nbsp;&nbsp;&nbsp;' . $twitter_link . '&nbsp;&nbsp;&nbsp;' . $rss_link . '&nbsp;&nbsp;&nbsp;' . $rss_email_link;
+			$links[] = $go_pro_link . $rate_link . '&nbsp;' . $translation_link . '&nbsp;&nbsp;' . $hackerone_link . '&nbsp;&nbsp;' . $fbook_link . '&nbsp;&nbsp;&nbsp;' . $twitter_link . '&nbsp;&nbsp;&nbsp;' . $rss_link . '&nbsp;&nbsp;&nbsp;' . $rss_email_link;
 		}
 		return $links;
 	}
@@ -232,7 +346,7 @@ class Leafletmapsmarker
 		$lmm_options = get_option( 'leafletmapsmarker_options' );
 		$lmm_version_new = get_option( 'leafletmapsmarker_version' );
 		$version_without_dots = "lmmv" . str_replace('.', '', $lmm_version_new);
-		$pointer_content = '<h3>' . sprintf(__('Important notice for<br/>Leaflet Maps Marker','leaflet-maps-marker'), $lmm_version_new) . '</h3>';
+		$pointer_content = '<h3>' . esc_html(sprintf(__('Maps Marker Lite %s installed','leaflet-maps-marker'), $lmm_version_new)) . '</h3>';
 		//info: for dynamic changelog / multi-user-blog
 		if (get_option('leafletmapsmarker_update_info') == 'show') {
 			$changelog_url = '<a href="' . LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_markers' . '" style="text-decoration:none;">' . __('changelog','leaflet-maps-marker') . '</a>';
@@ -241,7 +355,8 @@ class Leafletmapsmarker
 		}
 		$blogpost_url = '<a href="https://www.mapsmarker.com/v' . $lmm_version_new . '" target="_blank" style="text-decoration:none;">mapsmarker.com</a>';
 		//$pointer_content .= '<p>' . sprintf(esc_attr__('Please see the %1s for new features or the blog post on %2s for more details','leaflet-maps-marker'), $changelog_url, $blogpost_url) . '</p>';
-		$pointer_content .= '<p><div style="background:#f99755;display:block;padding:25px;text-decoration:none;color:#2702c6;">' . __('Leaflet Maps Marker has earned its retirement &amp; is no longer supported - an update to Maps Marker Pro is highly recommended!<p><strong><a href="' . LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade">Read more</a></strong>') . '</p></div></p>';
+		$pointer_content .= '<p><strong><a href="' . esc_url(LEAFLET_RELEASE_NOTES_URL . rawurlencode($lmm_version_new)) . '" target="_blank">' . esc_html__('See what is new in this version','leaflet-maps-marker') . '</a></strong></p>';
+		$pointer_content .= '<p><div style="background:#f99755;display:block;padding:25px;text-decoration:none;color:#2702c6;">' . esc_html__('Back in development: the next major version, Maps Marker Lite, is built on the code of Maps Marker Pro and takes over your maps.','leaflet-maps-marker') . '<p><strong><a href="' . esc_url(LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade') . '">' . esc_html__('Need more features today? Maps Marker Pro','leaflet-maps-marker') . '</a></strong></p></div></p>';
 		//$pointer_content .= '<hr noshade size="1"/><p><a style="display:block;padding:5px;text-decoration:none;color:#2702c6;" href="' . LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade">' . __('Upgrade to pro version for even more features - click here to find out how you can start a free 30-day-trial easily','leaflet-maps-marker') . '</a></p>';
 	  ?>
 		<script type="text/javascript">// <![CDATA[
@@ -265,23 +380,6 @@ class Leafletmapsmarker
 		// ]]></script>
 		<?php
 	}
-	function lmm_feature_pointer_admin_scripts() {
-		$dismissed_pointers = explode( ',', (string) get_user_meta( get_current_user_id(), 'dismissed_wp_pointers', true ) );
-		$dismissed_pointers = array_flip($dismissed_pointers);
-		$do_add_script = false;
-		//info: add new feature pointer IDs below
-		if ( !isset($dismissed_pointers["lmmesw"]) ) {
-			$do_add_script = true;
-			add_action( 'admin_print_footer_scripts', array( $this, 'lmm_feature_pointer_footer_script' ) );
-		}
-		if ( $do_add_script ) {
-			wp_enqueue_script( 'wp-pointer' );
-			wp_enqueue_style( 'wp-pointer' );
-		}
-	}
-	function lmm_feature_pointer_footer_script() {
-    	include('inc' . DIRECTORY_SEPARATOR . 'feature-pointers.php');
-	}
 	function lmm_register_widgets(){
 		wp_add_dashboard_widget( 'lmm-admin-dashboard-widget', __('Leaflet Maps Marker - recent markers','leaflet-maps-marker'), array( &$this,'lmm_dashboard_widget'), array( &$this,'lmm_dashboard_widget_control'));
 	}
@@ -293,11 +391,11 @@ class Leafletmapsmarker
 		$widget_id = 'lmm-admin-dashboard-widget';
 		$number_of_markers =  isset( $widgets[$widget_id] ) && isset( $widgets[$widget_id]['items'] ) ? absint( $widgets[$widget_id]['items'] ) : 4;
 		$result = $wpdb->get_results($wpdb->prepare("SELECT `id`,`markername`,`icon`,`createdon`,`createdby` FROM `$table_name_markers` ORDER BY `createdon` desc LIMIT %d", $number_of_markers), ARRAY_A);
-		echo '<p style="background:#f99755;display:block;padding:5px;text-decoration:none;color:#2702c6;text-align:center;" href="' . LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade">' . __('Leaflet Maps Marker has earned its retirement and is no longer supported - an update to Maps Marker Pro is highly recommended!<br/><strong><a href="' . LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade">Read more</a>!</strong>','leaflet-maps-marker') . '</p><hr style="border:0;height:1px;background-color:#d8d8d8;"/></p>';
+		echo '<p style="background:#f99755;display:block;padding:5px;text-decoration:none;color:#2702c6;text-align:center;">' . esc_html__('Back in development: the next major version, Maps Marker Lite, is built on the code of Maps Marker Pro and takes over your maps.','leaflet-maps-marker') . '<br/><strong><a href="' . esc_url(LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade') . '">' . esc_html__('Need more features today? Maps Marker Pro','leaflet-maps-marker') . '</a></strong></p><hr style="border:0;height:1px;background-color:#d8d8d8;"/>';
 		if ($result != NULL) {
 			echo '<table style="margin-bottom:5px;"><tr>';
 			foreach ($result as $row ) {
-				$icon = ($row['icon'] == NULL) ? LEAFLET_PLUGIN_URL . 'leaflet-dist/images/marker.png' : LEAFLET_PLUGIN_ICONS_URL . '/' . $row['icon'];
+				$icon = ($row['icon'] == NULL) ? LEAFLET_PLUGIN_URL . 'leaflet-dist/images/marker.png' : LEAFLET_PLUGIN_ICONS_URL . '/' . lmm_sanitize_icon($row['icon']);
 				echo '<td><a href="' . LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_marker&id=' . $row['id'] . '" title="' . esc_attr__('edit marker','leaflet-maps-marker') . '"><img src="' . $icon . '" style="width:80%;"></a>';
 				echo '<td style="vertical-align:top;line-height:1.2em;">';
 				echo '<a href="' . LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_marker&id=' . $row['id'] . '" title="' . esc_attr__('edit marker','leaflet-maps-marker') . '">'.htmlspecialchars(stripslashes($row['markername'])).'</a><br/>' . __('created on','leaflet-maps-marker') . ' ' . date("Y-m-d - h:m", strtotime($row['createdon'])) . ', ' . __('created by','leaflet-maps-marker') . ' ' . $row['createdby'];
@@ -314,45 +412,25 @@ class Leafletmapsmarker
 		} else {
 			$show_rss = 1;
 		}
-		//info: use custom name to prevent false malware detection by WordFence plugin
-		function lmm_spc_custom_name($string)	{
-			return 'mapsmarker-dashboard-widget-rss-item-cache';
-		}
 		if ($show_rss == 1)	{
-				require_once(ABSPATH . WPINC . DIRECTORY_SEPARATOR . 'class-simplepie.php');
-				$feed = new SimplePie();
-				if ( file_exists(LEAFLET_PLUGIN_ICONS_DIR . DIRECTORY_SEPARATOR . 'readme-icons.txt') ) {
-					$feed->enable_cache(true);
-					$feed->set_cache_location($location = LEAFLET_PLUGIN_ICONS_DIR);
-					$feed->set_cache_name_function('lmm_spc_custom_name');
-					$feed->set_cache_duration(86400);
-				} else {
-					$feed->enable_cache(false);
-				}
-				$feed->set_feed_url('http://feeds.feedburner.com/MapsMarkerPro');
-				$feed->set_stupidly_fast(true);
-				$feed->enable_order_by_date(true);
-				$feed->init();
-				$feed->handle_content_type();
-				echo '<hr style="border:0;height:1px;background-color:#d8d8d8;"/><p style="margin:0.5em 0px;font-weight:bold;">' . __('Latest blog posts from www.mapsmarker.com','leaflet-maps-marker') . '</p>';
-				if ($feed->get_items() == NULL) {
+				$news = lmm_dashboard_news();
+				echo '<hr style="border:0;height:1px;background-color:#d8d8d8;"/><p style="margin:0.5em 0px;font-weight:bold;">' . esc_html__('Latest blog posts from www.mapsmarker.com','leaflet-maps-marker') . '</p>';
+				if ( empty($news) ) {
 					$blogpost_url = '<a href="https://www.mapsmarker.com/news" target="_blank">https://www.mapsmarker.com/news</a>';
-					echo sprintf(__('Feed could not be retrieved, please try again later or read the latest blog posts at %s','leaflet-maps-marker'),$blogpost_url);
+					echo wp_kses_post(sprintf(__('Feed could not be retrieved, please try again later or read the latest blog posts at %s','leaflet-maps-marker'),$blogpost_url));
 				}
-				foreach ($feed->get_items(0,3) as $item) {
-					echo '<p style="margin:0.5em 0;">' . $item->get_date('j F Y') . ': <a href="' . $item->get_permalink() . '?ref=dashboard">' . str_replace('div>', 'span>', $item->get_title()) . '</a></p>'.PHP_EOL;
+				foreach ($news as $item) {
+					echo '<p style="margin:0.5em 0;">' . esc_html($item['date']) . ': <a href="' . esc_url($item['link']) . '">' . esc_html($item['title']) . '</a></p>'.PHP_EOL;
 				}
 				echo '<hr style="border:0;height:1px;background-color:#d8d8d8;"/>
 				<div style="display:inline-block;"><a style="text-decoration:none;" href="https://www.mapsmarker.com" target="_blank"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-website-home.png" width="16" height="16" alt="mapsmarker.com"> MapsMarker.com</a></div>&nbsp;
-				<div style="display:inline-block;"><a style="text-decoration:none;" title="' . esc_attr__('MapsMarker affiliate program - sign up now and receive commissions up to 50%!','leaflet-maps-marker') . '" href="https://affiliates.mapsmarker.com/" target="_blank"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-affiliates.png" width="16" height="16" alt="' . esc_attr__('MapsMarker affiliate program - sign up now and receive commissions up to 50%!','leaflet-maps-marker') . '"> ' . __('Affiliates','leaflet-maps-marker') . '</a></div>&nbsp;
-				<div style="display:inline-block;"><a style="text-decoration:none;" title="' . esc_attr__('MapsMarker reseller program - re-sell with a 20% discount!','leaflet-maps-marker') . '" href="https://www.mapsmarker.com/reseller" target="_blank"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-resellers.png" width="16" height="16" alt="' . esc_attr__('MapsMarker reseller program - re-sell with a 20% discount!','leaflet-maps-marker') . '"> ' . __('Resellers','leaflet-maps-marker') . '</a></div>&nbsp;
 				<div style="display:inline-block;"><a style="text-decoration:none;" href="https://www.mapsmarker.com/reviews" target="_blank" title="' . esc_attr__('please rate this plugin on wordpress.org','leaflet-maps-marker') . '"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-star.png" width="16" height="16" alt="' . esc_attr__('please rate this plugin on wordpress.org','leaflet-maps-marker') . '"> ' . __('rate plugin','leaflet-maps-marker') . '</a></div>&nbsp;
 				<div style="display:inline-block;"><a href="https://translate.mapsmarker.com/" target="_blank"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-translations.png" width="16" height="16" alt="translations"> ' . __('translations','leaflet-maps-marker') . '</a></div>&nbsp;
 				<div style="display:inline-block;"><a href="https://www.mapsmarker.com/hackerone" target="_blank" title="' . esc_attr__('Bounty Hunters wanted! Find security bugs to earn cash and licenses','leaflet-maps-marker') . '"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-hackerone.png" width="16" height="16" alt="hackerone"> hackerone</a></div>&nbsp;
 				<div style="display:inline-block;"><a href="https://twitter.com/mapsmarker" target="_blank"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-twitter.png" width="16" height="16" alt="twitter"> Twitter</a></div>&nbsp;
 				<div style="display:inline-block;"><a href="https://facebook.com/mapsmarker" target="_blank"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-facebook.png" width="16" height="16" alt="facebook"> Facebook</a></div>&nbsp;
 				<div style="display:inline-block;"><a style="text-decoration:none;" href="https://www.mapsmarker.com/changelog/pro" target="_blank"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-changelog-header.png" width="16" height="16" alt="changelog"> ' . __('Changelog','leaflet-maps-marker') . '</a></div>&nbsp;
-				<div style="display:inline-block;"><a href="https://feeds.feedburner.com/MapsMarker" target="_blank"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-rss.png" width="16" height="16" alt="rss"> RSS</a></div>&nbsp;
+				<div style="display:inline-block;"><a href="' . esc_url(LEAFLET_NEWS_FEED_URL) . '" target="_blank"><img src="' . esc_url(LEAFLET_PLUGIN_URL . 'inc/img/icon-rss.png') . '" width="16" height="16" alt="rss"> RSS</a></div>&nbsp;
 				<div style="display:inline-block;"><a href="https://www.mapsmarker.com/newsletter" target="_blank"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-rss-email.png" width="16" height="16" alt="rss-email"> ' . __('Newsletter','leaflet-maps-marker') . '</a></div>';
 		}
 	}
@@ -444,6 +522,14 @@ class Leafletmapsmarker
 		require_once LEAFLET_PLUGIN_DIR . 'inc/admin-content-retirement.php';
 	}
 	function lmm_showmap($atts) {
+		//info: block themes render the content before wp_enqueue_scripts - register the scripts now, otherwise inc/showmap.php cannot attach the map to the script show_map and the map stays empty
+		if ( !is_admin() && !wp_script_is( 'show_map', 'registered' ) ) {
+			$lmm_options = get_option( 'leafletmapsmarker_options' );
+			if ( $lmm_options['misc_javascript_header_footer'] == 'footer' ) {
+				$this->lmm_frontend_enqueue_scripts();
+				remove_action( 'wp_enqueue_scripts', array( $this, 'lmm_frontend_enqueue_scripts' ), 5 );
+			}
+		}
 		require('inc' . DIRECTORY_SEPARATOR . 'showmap.php');
 		return $lmm_out;
 	}
@@ -453,6 +539,14 @@ class Leafletmapsmarker
 			global $lmm_options_class;
 			$lmm_options_class = new Class_leaflet_options();
 		}
+	}
+	/**
+	 * Icon of the admin menu: the pin of the Maps Marker logo in its solid form for small sizes, as an
+	 * SVG in a data URI. WordPress colours such an icon to match the admin colour scheme.
+	 */
+	function lmm_menu_icon() {
+		$svg = '<svg viewBox="0 0 413.33334 413.33334" xmlns="http://www.w3.org/2000/svg"><path fill="#9ca2a7" d="m 291.52279,368.5404 -0.148,-0.005 -57.824,0.168 c -0.93067,-0.0653 -1.808,-0.5 -2.42267,-1.204 l -21.52133,-22.9 c -2.152,-2.28934 -1.06533,-6.04667 1.976,-6.83467 l 76.95067,-19.948 c 2.564,-0.66533 5.084,1.21867 5.172,3.86667 l 1.45066,43.83466 c -0.256,1.784 -1.764,3.06134 -3.63333,3.02267 M 152.084,187.23307 c -7.89467,-30.45467 10.46,-61.65467 40.91467,-69.54933 4.78133,-1.24 9.58133,-1.832 14.30666,-1.832 26.24133,0 50.18,18.268 55.86933,45.42133 2.748,13.11867 0.74534,26.908 -5.624,38.7 -7.628,14.12133 -20.47333,24.17067 -35.91733,28.17467 -30.45333,7.89066 -61.65466,-10.46 -69.54933,-40.91467 m 187.46146,-48.882 c -9.16134,-35.33866 -31.536,-64.994663 -63,-83.505329 -31.46534,-18.509333 -68.25467,-23.657333 -103.59467,-14.499999 -35.33866,9.162666 -64.99466,31.535999 -83.505328,62.999998 -18.510666,31.46667 -23.66,68.25733 -14.5,103.59466 9.336,36.016 55.899998,80.836 100.930668,124.18 3.32266,3.19733 6.63333,6.38533 9.92,9.56 l 34.38266,36.57733 c 3.28134,3.69734 7.98267,5.92 12.92533,6.10667 l 0.14934,0.005 57.884,-0.168 c 9.83466,0.276 18.00933,-7.13333 18.68,-16.956 l 0.024,-0.36933 -1.492,-45.09467 c -0.27734,-8.41333 0.83866,-16.81333 3.304,-24.86266 v 0 c 18.30133,-59.76 37.228,-121.55333 27.892,-157.568"/></svg>';
+		return 'data:image/svg+xml;base64,' . base64_encode( $svg );
 	}
 	function lmm_admin_menu() {
 		global $wp_version;
@@ -467,13 +561,13 @@ class Leafletmapsmarker
 		} else {
 			$capabilities = 'edit_posts';
 		}
-		$page = add_menu_page('Leaflet Maps Marker', 'Leaflet Maps Marker', $capabilities, 'leafletmapsmarker_markers', array(&$this, 'lmm_list_markers'), LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-page' . $mp6_icon . '.png', '25.071' );
+		$page = add_menu_page('Maps Marker Lite', 'Maps Marker Lite', $capabilities, 'leafletmapsmarker_markers', array(&$this, 'lmm_list_markers'), $this->lmm_menu_icon(), '25.071' );
 		if ( !empty($lmm_options) ) { //info: needed to suppress warning when reseting settings
-			$page2 = add_submenu_page('leafletmapsmarker_markers', 'Leaflet Maps Marker - ' . __('List all markers', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-list' . $mp6_icon . '.png"> ' . __('List all markers', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_markers', array(&$this, 'lmm_list_markers') );
-			$page3 = add_submenu_page('leafletmapsmarker_markers', 'Leaflet Maps Marker - ' . __('add/edit marker', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-add' . $mp6_icon . '.png"> ' . __('Add new marker', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_marker', array(&$this, 'lmm_marker') );
-			$page4 = add_submenu_page('leafletmapsmarker_markers', 'Leaflet Maps Marker - ' . __('List all layers', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-list' . $mp6_icon . '.png"> ' . __('List all layers', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_layers', array(&$this, 'lmm_list_layers') );
-			$page5 = add_submenu_page('leafletmapsmarker_markers', 'Leaflet Maps Marker - ' . __('add/edit layer', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-add' . $mp6_icon . '.png"> ' . __('Add new layer', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_layer', array(&$this, 'lmm_layer') );
-			$page8 = add_submenu_page('leafletmapsmarker_markers', 'Leaflet Maps Marker - ' . __('Support', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-help' . $mp6_icon . '.png"> ' . __('Support', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_help', array(&$this, 'lmm_help') );
+			$page2 = add_submenu_page('leafletmapsmarker_markers', 'Maps Marker Lite - ' . __('List all markers', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-list' . $mp6_icon . '.png"> ' . __('List all markers', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_markers', array(&$this, 'lmm_list_markers') );
+			$page3 = add_submenu_page('leafletmapsmarker_markers', 'Maps Marker Lite - ' . __('add/edit marker', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-add' . $mp6_icon . '.png"> ' . __('Add new marker', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_marker', array(&$this, 'lmm_marker') );
+			$page4 = add_submenu_page('leafletmapsmarker_markers', 'Maps Marker Lite - ' . __('List all layers', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-list' . $mp6_icon . '.png"> ' . __('List all layers', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_layers', array(&$this, 'lmm_list_layers') );
+			$page5 = add_submenu_page('leafletmapsmarker_markers', 'Maps Marker Lite - ' . __('add/edit layer', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-add' . $mp6_icon . '.png"> ' . __('Add new layer', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_layer', array(&$this, 'lmm_layer') );
+			$page8 = add_submenu_page('leafletmapsmarker_markers', 'Maps Marker Lite - ' . __('Support', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-help' . $mp6_icon . '.png"> ' . __('Support', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_help', array(&$this, 'lmm_help') );
 		} else {
 			$page = '';
 			$page2 = '';
@@ -483,16 +577,16 @@ class Leafletmapsmarker
 			$page8 = '';
 		}
 		if ( !empty($lmm_options) ) { //info: needed to suppress warning when reseting settings
-			$page3b = add_submenu_page('leafletmapsmarker_markers', 'Leaflet Maps Marker - ' . __('Import/Export', 'leaflet-maps-marker'), '<hr noshade size="1" style="margin-top:0px;"/><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-import-export' . $mp6_icon . '.png"> ' . __('Import/Export', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_import_export', array(&$this, 'lmm_import_export') );
+			$page3b = add_submenu_page('leafletmapsmarker_markers', 'Maps Marker Lite - ' . __('Import/Export', 'leaflet-maps-marker'), '<hr noshade size="1" style="margin-top:0px;"/><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-import-export' . $mp6_icon . '.png"> ' . __('Import/Export', 'leaflet-maps-marker'), $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_import_export', array(&$this, 'lmm_import_export') );
 		} else {
 			$page3b = '';
 		}
-		$page6 = add_submenu_page('leafletmapsmarker_markers', 'Leaflet Maps Marker - ' . __('Tools', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-tools' . $mp6_icon . '.png"> ' . __('Tools', 'leaflet-maps-marker'), 'activate_plugins','leafletmapsmarker_tools', array(&$this, 'lmm_tools') );
-		$page7 = add_submenu_page('leafletmapsmarker_markers', 'Leaflet Maps Marker - ' . __('Settings', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-settings' . $mp6_icon . '.png"> ' . __('Settings', 'leaflet-maps-marker'), 'activate_plugins', 'leafletmapsmarker_settings', array(&$this, 'lmm_settings') );
-		$page11 = add_submenu_page('leafletmapsmarker_markers', 'Leaflet Maps Marker - Maps Marker API', '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-api' . $mp6_icon . '.png"> ' . __('Maps Marker APIs', 'leaflet-maps-marker'), 'activate_plugins', 'leafletmapsmarker_apis', array(&$this, 'lmm_apis') );
-		$page12 = add_submenu_page('leafletmapsmarker_markers', 'Leaflet Maps Marker - Retirement info / coupon code', '<div style="background:#FFFF00;color:#000;padding:3px;line-height:1.8em;"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-up.png"> ' . __('Retirement info<br/>&nbsp;&nbsp;&nbsp;&amp; coupon code', 'leaflet-maps-marker') . '&nbsp;&nbsp;&nbsp;</div>', $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_retirement', array(&$this, 'lmm_retirement') );
+		$page6 = add_submenu_page('leafletmapsmarker_markers', 'Maps Marker Lite - ' . __('Tools', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-tools' . $mp6_icon . '.png"> ' . __('Tools', 'leaflet-maps-marker'), 'activate_plugins','leafletmapsmarker_tools', array(&$this, 'lmm_tools') );
+		$page7 = add_submenu_page('leafletmapsmarker_markers', 'Maps Marker Lite - ' . __('Settings', 'leaflet-maps-marker'), '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-settings' . $mp6_icon . '.png"> ' . __('Settings', 'leaflet-maps-marker'), 'activate_plugins', 'leafletmapsmarker_settings', array(&$this, 'lmm_settings') );
+		$page11 = add_submenu_page('leafletmapsmarker_markers', 'Maps Marker Lite - Maps Marker API', '<img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-menu-api' . $mp6_icon . '.png"> ' . __('Maps Marker APIs', 'leaflet-maps-marker'), 'activate_plugins', 'leafletmapsmarker_apis', array(&$this, 'lmm_apis') );
+		$page12 = add_submenu_page('leafletmapsmarker_markers', 'Maps Marker Lite - what is next / discount code', '<div style="background:#FFFF00;color:#000;padding:3px;line-height:1.8em;"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-up.png"> ' . __('What is next<br/>&nbsp;&nbsp;&nbsp;&amp; discount code', 'leaflet-maps-marker') . '&nbsp;&nbsp;&nbsp;</div>', $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_retirement', array(&$this, 'lmm_retirement') );
 		if ( !empty($lmm_options) ) { //info: needed to suppress warning when reseting settings
-			$page10 = add_submenu_page('leafletmapsmarker_markers', 'Leaflet Maps Marker - ' . __('Upgrade to Pro', 'leaflet-maps-marker'), '<div style="background:#F99755;color:#000;padding:3px;line-height:1.8em;"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-up.png"> ' . __('Upgrade to Pro', 'leaflet-maps-marker') . '&nbsp;&nbsp;&nbsp;</div>', $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_pro_upgrade', array(&$this, 'lmm_pro_upgrade') );
+			$page10 = add_submenu_page('leafletmapsmarker_markers', 'Maps Marker Lite - ' . __('Upgrade to Pro', 'leaflet-maps-marker'), '<div style="background:#F99755;color:#000;padding:3px;line-height:1.8em;"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-up.png"> ' . __('Upgrade to Pro', 'leaflet-maps-marker') . '&nbsp;&nbsp;&nbsp;</div>', $lmm_options[ 'capabilities_edit' ], 'leafletmapsmarker_pro_upgrade', array(&$this, 'lmm_pro_upgrade') );
 		} else {
 			$page10 = '';
 		}
@@ -516,6 +610,7 @@ class Leafletmapsmarker
 		add_action('admin_print_styles-'.$page7, array(&$this, 'lmm_admin_enqueue_stylesheets'),23);
 		add_action('admin_print_styles-'.$page8, array(&$this, 'lmm_admin_enqueue_stylesheets'),23);
 		add_action('admin_print_styles-'.$page10, array(&$this, 'lmm_admin_enqueue_stylesheets'),23);
+		add_action( 'admin_print_styles-' . $page10, array( $this, 'lmm_admin_enqueue_stylesheets_pro_upgrade' ), 24 );
 		add_action('admin_print_styles-'.$page11, array(&$this, 'lmm_admin_enqueue_stylesheets'),26);
 		add_action('admin_print_styles-'.$page12, array(&$this, 'lmm_admin_enqueue_stylesheets'),26);
 		//info: add css for adminbar entry for MP6
@@ -546,9 +641,9 @@ class Leafletmapsmarker
 			//info: mp6 only for WP3.8+
 			if ( version_compare( $wp_version, '3.8-alpha', '>' ) ) {
 				$mp6_icon = '-white';
-				$admin_bar_main = '<span class="ab-icon"></span><span class="ab-label">Leaflet Maps Marker</span>';
+				$admin_bar_main = '<span class="ab-icon"></span><span class="ab-label">Maps Marker Lite</span>';
 			} else {
-				$admin_bar_main = '<img style="float:left;margin:3px 5px 0 0;" src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-tinymce.png"/> Leaflet Maps Marker';
+				$admin_bar_main = '<img style="float:left;margin:3px 5px 0 0;" src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-tinymce.png"/> Maps Marker Lite';
 				$mp6_icon = '';
 			}
 			$menu_items = array(
@@ -621,7 +716,7 @@ class Leafletmapsmarker
 					array(
 						'id' => 'lmm-import-retirement',
 						'parent' => 'leaflet-maps-marker',
-						'title' => '<span style="background:#FFFF00;color:#000;padding:3px;text-shadow:none;"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-up.png"> ' . __('Retirement info & coupon code','leaflet-maps-marker') . '&nbsp;&nbsp;</span>',
+						'title' => '<span style="background:#FFFF00;color:#000;padding:3px;text-shadow:none;"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-up.png"> ' . __('What is next & discount code','leaflet-maps-marker') . '&nbsp;&nbsp;</span>',
 							'href' => LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_retirement'
 					),
 					array(
@@ -883,6 +978,10 @@ class Leafletmapsmarker
 			wp_add_inline_style('leafletmapsmarker-admin',$lmm_custom_css);
 		}
 	}
+	//info: page "Upgrade to Pro" in the look of the landing page on www.mapsmarker.com
+	function lmm_admin_enqueue_stylesheets_pro_upgrade() {
+		wp_enqueue_style( 'leafletmapsmarker-pro-upgrade', LEAFLET_PLUGIN_URL . 'inc/css/pro-upgrade.css', array(), get_option( 'leafletmapsmarker_version' ) );
+	}
 	function lmm_admin_enqueue_stylesheets_leaflet() {
 		global $wp_styles;
 		$plugin_version = get_option('leafletmapsmarker_version');
@@ -907,7 +1006,7 @@ class Leafletmapsmarker
 	}
 	function lmm_install_and_updates() {
 		//info: set transient to execute install & update-routine only once a day
-		$current_version = "v31210"; //2do - mandatory: change on each update to new version!
+		$current_version = "v313"; //2do - mandatory: change on each update to new version!
 		$schedule_transient = 'leafletmapsmarker_install_update_cache_' . $current_version;
 		$install_update_schedule = get_transient( $schedule_transient );
 		if ( $install_update_schedule === FALSE ) {
@@ -937,11 +1036,11 @@ class Leafletmapsmarker
 			$user_id = get_current_user_id();
 			if ( !get_user_meta( $user_id, 'lmm_retirement_notice_dismissed' ) ) {
 				echo '<div class="notice notice-warning">';
-				echo '<p><h3 style="margin:10px 0;">Important notice</h3>';
-				echo 'Leaflet Maps Marker has earned its retirement and is no longer supported - an update to Maps Marker Pro is highly recommended!';
-				echo '<div style="float:right;"><a href="' . LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade&lmm-notice-dismissed">' . _('Dismiss') . '</a></div>';
-				echo '<p><strong><a href="' . LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade">Read more</a></strong>';
-				echo '</p></div>';
+				echo '<h3 style="margin:10px 0;">' . esc_html__('Leaflet Maps Marker becomes Maps Marker Lite','leaflet-maps-marker') . '</h3>';
+				echo '<div style="float:right;"><a href="' . esc_url(LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade&lmm-notice-dismissed') . '">' . esc_html__('Dismiss','leaflet-maps-marker') . '</a></div>';
+				echo '<p>' . esc_html__('The plugin is back in development. The next major version, Maps Marker Lite, is built on the code of Maps Marker Pro and takes over your maps. Until then, this version receives security and bug fixes. Need more features today? Maps Marker Pro takes over your maps and markers, and the code LMM-UPGRADE gives you 10% off every plan.','leaflet-maps-marker') . '</p>';
+				echo '<p><strong><a href="' . esc_url(LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade') . '">' . esc_html__('Read more','leaflet-maps-marker') . '</a></strong></p>';
+				echo '</div>';
 			}
 		}
 	}	

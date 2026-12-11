@@ -34,9 +34,26 @@ if (basename($_SERVER['SCRIPT_FILENAME']) == 'showmap.php') { die ("Please do no
 		'mapheight' => intval($lmm_options[ 'defaults_marker_shortcode_mapheight' ]),
 		'mapname' => 'lmm_map_'.$uid
 	), $atts));
+	//info: the attributes of the shortcode are written into HTML and inline JavaScript - only accept values that cannot leave their place there (XSS)
+	$lat = (trim($lat) === '' || is_numeric(trim($lat))) ? trim($lat) : floatval($lat);
+	$lon = (trim($lon) === '' || is_numeric(trim($lon))) ? trim($lon) : floatval($lon);
+	$mlat = is_numeric(trim($mlat)) ? trim($mlat) : '';
+	$mlon = is_numeric(trim($mlon)) ? trim($mlon) : '';
+	$zoom = intval($zoom);
+	$basemap = lmm_sanitize_basemap($basemap, $lmm_options['defaults_marker_shortcode_basemap']);
+	$mapwidthunit = ($mapwidthunit === 'px' || $mapwidthunit === '%') ? $mapwidthunit : $lmm_options['defaults_marker_shortcode_mapwidthunit'];
+	$markername = esc_js($markername);
+	if ($lmm_options['wp_kses_status'] == 'enabled') {
+		$popuptext = wp_kses($popuptext, array_merge($allowedposttags, $additionaltags));
+		$mpopuptext = wp_kses($mpopuptext, array_merge($allowedposttags, $additionaltags));
+	}
+	//info: popup texts end in a JavaScript string - a backslash or a quote must not end it or start an escape sequence
+	$mpopuptext = str_replace(array('\\', '"', '</'), array('\\\\', '\'', '<\\/'), $mpopuptext);
 
 	//info: prepare layers
 	if (!empty($layer)) {
+		$mlat = ''; //info: a layer map has no marker of its own - the attributes for one broke the JavaScript of the map
+		$mlon = '';
 		$table_name_layers = $wpdb->prefix.'leafletmapsmarker_layers';
 		$row = $wpdb->get_row('SELECT `id`,`name`,`basemap`,`mapwidth`,`mapheight`,`mapwidthunit`,`panel`,`layerzoom`,`layerviewlat`,`layerviewlon`,`controlbox`,`overlays_custom`,`overlays_custom2`,`overlays_custom3`,`overlays_custom4`,`wms`,`wms2`,`wms3`,`wms4`,`wms5`,`wms6`,`wms7`,`wms8`,`wms9`,`wms10`,`listmarkers`,`multi_layer_map`,`multi_layer_map_list` FROM `'.$table_name_layers.'` WHERE `id`='.intval($layer), ARRAY_A);
 		$id = $row['id'];
@@ -88,7 +105,7 @@ if (basename($_SERVER['SCRIPT_FILENAME']) == 'showmap.php') { die ("Please do no
 					$lon = $row['lon'];
 					$lat = $row['lat'];
 					$coords = $lat.', '.$lon;
-					$icon = $row['icon'];
+					$icon = lmm_sanitize_icon($row['icon']); //info: written into JavaScript below
 					//info: strip evil scripts
 					if ($lmm_options['wp_kses_status'] == 'enabled') {
 						$popuptext = wp_kses($row['popuptext'], array_merge($allowedposttags, $additionaltags));
@@ -125,6 +142,8 @@ if (basename($_SERVER['SCRIPT_FILENAME']) == 'showmap.php') { die ("Please do no
 					$wms10 = $row['wms10'];
 					$address = htmlspecialchars($row['address']);
 					$listmarkers = 0;
+				} else if (empty($layer)) {
+					$lat = ''; //info: no marker with this ID - show the error message, not a map that is built from the other attributes of the shortcode
 				}
 	}
 	//info: prepare markers only added by shortcode and not defined in backend
@@ -149,7 +168,7 @@ if (basename($_SERVER['SCRIPT_FILENAME']) == 'showmap.php') { die ("Please do no
 		$wms9 = isset($lmm_options[ 'defaults_marker_shortcode_wms9_active' ]) == TRUE && ($lmm_options[ 'defaults_marker_shortcode_wms9_active' ] == 1 ) ? '1' : '0';
 		$wms10 = isset($lmm_options[ 'defaults_marker_shortcode_wms10_active' ]) == TRUE && ($lmm_options[ 'defaults_marker_shortcode_wms10_active' ] == 1 ) ? '1' : '0';
 		$mopenpopup = '';
-		$mpopuptext = $popuptext;
+		$mpopuptext = str_replace(array('\\', '"', '</'), array('\\\\', '\'', '<\\/'), $popuptext); //info: ends in a JavaScript string, see above
 		$listmarkers = 0;
 		$address = '';
 		//info: legacy
@@ -158,6 +177,9 @@ if (basename($_SERVER['SCRIPT_FILENAME']) == 'showmap.php') { die ("Please do no
 		//info: sanitazion to prevent XSS
 		$mapwidthunit = ($mapwidthunit === 'px' || $mapwidthunit === '%') ? $mapwidthunit : $lmm_options['defaults_marker_shortcode_mapwidthunit'];
 	}
+
+	//info: the basemap of a marker or layer comes from the database, where the editors stored what was submitted
+	$basemap = lmm_sanitize_basemap($basemap);
 
 	//info: show static image with link in feeds
 	if (is_feed()) {
@@ -348,7 +370,7 @@ if (basename($_SERVER['SCRIPT_FILENAME']) == 'showmap.php') { die ("Please do no
 		if ( (isset($lmm_options[ 'defaults_layer_listmarkers_show_icon' ]) == TRUE ) && ($lmm_options[ 'defaults_layer_listmarkers_show_icon' ] == 1 ) ) {
 			$lmm_out .= '<tr><td class="lmm-listmarkers-icon">';
 			if ($row['micon'] != null) {
-				$lmm_out .= '<img style="border-radius:0;box-shadow:none;" alt="marker icon" src="' . LEAFLET_PLUGIN_ICONS_URL . '/'.$row['micon'].'" />';
+				$lmm_out .= '<img style="border-radius:0;box-shadow:none;" alt="marker icon" src="' . esc_url(LEAFLET_PLUGIN_ICONS_URL . '/' . lmm_sanitize_icon($row['micon'])) . '" />';
 			} else {
 				$lmm_out .= '<img style="border-radius:0;box-shadow:none;" alt="marker icon" src="' . LEAFLET_PLUGIN_URL . 'leaflet-dist/images/marker.png" />';
 			};
@@ -471,7 +493,7 @@ if (basename($_SERVER['SCRIPT_FILENAME']) == 'showmap.php') { die ("Please do no
 	} else {
 		$lmmjs_out = '<script type="text/javascript">'.PHP_EOL;
  	}
-	$lmmjs_out .= '/* Maps created with Leaflet Maps Marker - #1 mapping plugin for WordPress (www.mapsmarker.com) */'.PHP_EOL;
+	$lmmjs_out .= '/* Maps created with Maps Marker Lite - #1 mapping plugin for WordPress (www.mapsmarker.com) */'.PHP_EOL;
 	if (!empty($layer)) {
 		$mapname_js = 'layermap_' . intval($layer);
 	} else if (!empty($marker)) {
@@ -482,7 +504,7 @@ if (basename($_SERVER['SCRIPT_FILENAME']) == 'showmap.php') { die ("Please do no
 	$lmmjs_out .= 'var '.$mapname_js.' = {};'.PHP_EOL;
 	//info: define attribution links as variables to allow dynamic change through layer control box
 	$attrib_prefix_affiliate = ($lmm_options['affiliate_id'] == NULL) ? 'go' : intval($lmm_options['affiliate_id']) . '.html';
-	$attrib_prefix = '<a href=\"https://www.mapsmarker.com/' . $attrib_prefix_affiliate . '\" target=\"_blank\" title=\"' . esc_attr__('Leaflet Maps Marker for WordPress - helping you to share your favorite spots and tracks','leaflet-maps-marker') . '\">MapsMarker.com</a> (<a href=\"http://www.leafletjs.com\" target=\"_blank\" title=\"' . sprintf(esc_attr__('%1$s is based on Leaflet.js maintained by Vladimir Agafonkin','leaflet-maps-marker'), 'Leaflet Maps Marker') . '\">Leaflet</a>/<a href=\"https://mapicons.mapsmarker.com\" target=\"_blank\" title=\"' . sprintf(esc_attr__('%1$s uses icons from the Maps Icons Collection maintained by Nicolas Mollet','leaflet-maps-marker'), 'Leaflet Maps Marker') . '\">icons</a>)';
+	$attrib_prefix = '<a href=\"https://www.mapsmarker.com/' . $attrib_prefix_affiliate . '\" target=\"_blank\" title=\"' . esc_attr__('Leaflet Maps Marker for WordPress - helping you to share your favorite spots and tracks','leaflet-maps-marker') . '\">MapsMarker.com</a> (<a href=\"http://www.leafletjs.com\" target=\"_blank\" title=\"' . sprintf(esc_attr__('%1$s is based on Leaflet.js maintained by Vladimir Agafonkin','leaflet-maps-marker'), 'Maps Marker Lite') . '\">Leaflet</a>/<a href=\"https://mapicons.mapsmarker.com\" target=\"_blank\" title=\"' . sprintf(esc_attr__('%1$s uses icons from the Maps Icons Collection maintained by Nicolas Mollet','leaflet-maps-marker'), 'Maps Marker Lite') . '\">icons</a>)';
 	$osm_editlink = ($lmm_options['misc_map_osm_editlink'] == 'show') ? '&nbsp;(<a href=\"https://www.openstreetmap.org/edit?editor=' . $lmm_options['misc_map_osm_editlink_editor'] . '&amp;lat=' . $lat . '&amp;lon=' . $lon . '&zoom=' . $zoom . '\" target=\"_blank\" title=\"' . esc_attr__('help OpenStreetMap.org to improve map details','leaflet-maps-marker') . '\">' . __('edit','leaflet-maps-marker') . '</a>)' : '';
 	$attrib_stamen = '<a target=\"_blank\" href=\"http://maps.stamen.com/\">' . esc_attr__('Map tiles','leaflet-maps-marker') . '</a>: <a target=\"_blank\" href=\"http://stamen.com\">Stamen Design</a>, <a target=\"_blank\" href=\"https://creativecommons.org/licenses/by/3.0\">CC BY 3.0</a>, ' . esc_attr__('Data','leaflet-maps-marker') . ' &copy <a target=\"blank\" href=\"https://www.openstreetmap.org/copyright\">' . __('OpenStreetMap contributors','leaflet-maps-marker') . '</a>' . $osm_editlink;
 	$attrib_basemapat = __("Map",'leaflet-maps-marker').': <a href=\"https://www.basemap.at\" target=\"_blank\" style=\"\">basemap.at</a>';
@@ -496,7 +518,7 @@ if (basename($_SERVER['SCRIPT_FILENAME']) == 'showmap.php') { die ("Please do no
 		$map_retina_detection = $lmm_options['map_retina_detection'];
 	}
 	$lmmjs_out .= '(function($) {'.PHP_EOL;
-	$lmmjs_out .= $mapname_js.' = new L.Map("'.$mapname.'", { dragging: ' . $lmm_options['misc_map_dragging'] . ', touchZoom: ' . $lmm_options['misc_map_touchzoom'] . ', scrollWheelZoom: ' . $lmm_options['misc_map_scrollwheelzoom'] . ', doubleClickZoom: ' . $lmm_options['misc_map_doubleclickzoom'] . ', boxzoom: ' . $lmm_options['map_interaction_options_boxzoom'] . ', trackResize: ' . $lmm_options['misc_map_trackresize'] . ', worldCopyJump: ' . $lmm_options['map_interaction_options_worldcopyjump'] . ', closePopupOnClick: ' . $lmm_options['misc_map_closepopuponclick'] . ', keyboard: ' . $lmm_options['map_keyboard_navigation_options_keyboard'] . ', keyboardPanOffset: ' . intval($lmm_options['map_keyboard_navigation_options_keyboardpanoffset']) . ', keyboardZoomOffset: ' . intval($lmm_options['map_keyboard_navigation_options_keyboardzoomoffset']) . ', inertia: ' . $lmm_options['map_panning_inertia_options_inertia'] . ', inertiaDeceleration: ' . intval($lmm_options['map_panning_inertia_options_inertiadeceleration']) . ', inertiaMaxSpeed: ' . intval($lmm_options['map_panning_inertia_options_inertiamaxspeed']) . ', zoomControl: ' . $lmm_options['misc_map_zoomcontrol'] . ', crs: ' . $lmm_options['misc_projections'] . '});'.PHP_EOL;
+	$lmmjs_out .= $mapname_js.' = new L.Map('.wp_json_encode((string) $mapname, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).', { dragging: ' . $lmm_options['misc_map_dragging'] . ', touchZoom: ' . $lmm_options['misc_map_touchzoom'] . ', scrollWheelZoom: ' . $lmm_options['misc_map_scrollwheelzoom'] . ', doubleClickZoom: ' . $lmm_options['misc_map_doubleclickzoom'] . ', boxzoom: ' . $lmm_options['map_interaction_options_boxzoom'] . ', trackResize: ' . $lmm_options['misc_map_trackresize'] . ', worldCopyJump: ' . $lmm_options['map_interaction_options_worldcopyjump'] . ', closePopupOnClick: ' . $lmm_options['misc_map_closepopuponclick'] . ', keyboard: ' . $lmm_options['map_keyboard_navigation_options_keyboard'] . ', keyboardPanOffset: ' . intval($lmm_options['map_keyboard_navigation_options_keyboardpanoffset']) . ', keyboardZoomOffset: ' . intval($lmm_options['map_keyboard_navigation_options_keyboardzoomoffset']) . ', inertia: ' . $lmm_options['map_panning_inertia_options_inertia'] . ', inertiaDeceleration: ' . intval($lmm_options['map_panning_inertia_options_inertiadeceleration']) . ', inertiaMaxSpeed: ' . intval($lmm_options['map_panning_inertia_options_inertiamaxspeed']) . ', zoomControl: ' . $lmm_options['misc_map_zoomcontrol'] . ', crs: ' . $lmm_options['misc_projections'] . '});'.PHP_EOL;
 	$lmmjs_out .= $mapname_js.'.attributionControl.setPrefix("' . $attrib_prefix . '");'.PHP_EOL;
 	
 	//info: workaround for #230/#377 ("Uncaught Map has no maxZoom specified")

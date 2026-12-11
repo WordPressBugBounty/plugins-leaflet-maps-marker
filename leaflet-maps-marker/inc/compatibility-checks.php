@@ -21,7 +21,7 @@ if (( (($lmm_options['standard_basemap'] == 'bingaerial') || ($lmm_options['stan
 }
 //info: plugin JavaScript to Footer
 if (is_plugin_active('footer-javascript/footer-javascript.php') ) {
-	echo '<p><div class="notice notice-error" style="padding:10px;">' . sprintf(__('Warning: you are using the plugin %1$s which is causing maps created with %2$s to break! Please deactivate that plugin so that maps can be displayed properly.','leaflet-maps-marker'), '"Javascript to Footer"', '"Leaflet Maps Marker"' ) . '</div></p>';
+	echo '<p><div class="notice notice-error" style="padding:10px;">' . wp_kses_post(sprintf(__('Warning: you are using the plugin %1$s which is causing maps created with %2$s to break! Please deactivate that plugin so that maps can be displayed properly.','leaflet-maps-marker'), '"Javascript to Footer"', '"Maps Marker Lite"' )) . '</div></p>';
 }
 //info: plugin jQuery Colorbox
 if (is_plugin_active('jquery-colorbox/jquery-colorbox.php') ) {
@@ -39,14 +39,14 @@ if (is_plugin_active('cforms/cforms.php') ) {
 }
 //info: plugin WP Google Analytics
 if (is_plugin_active('wp-google-analytics/wp-google-analytics.php') ) {
-	echo '<p><div class="notice notice-error" style="padding:10px;"><strong>' . sprintf(__('Warning: you are using the outdated plugin WP Google Analytics which is incompatible with %1$s. Please update to a more current Google analytics plugin like %2$s','leaflet-maps-marker'), 'Leaflet Maps Marker', '<a href="https://wordpress.org/extend/plugins/google-analytics-for-wordpress/" target="_blank">Google Analytics by MonsterInsights</a>') . '</strong></div></p>';
+	echo '<p><div class="notice notice-error" style="padding:10px;"><strong>' . wp_kses_post(sprintf(__('Warning: you are using the outdated plugin WP Google Analytics which is incompatible with %1$s. Please update to a more current Google analytics plugin like %2$s','leaflet-maps-marker'), 'Maps Marker Lite', '<a href="https://wordpress.org/extend/plugins/google-analytics-for-wordpress/" target="_blank">Google Analytics by MonsterInsights</a>')) . '</strong></div></p>';
 }
 //info: plugin Better WordPress Minify
 if (is_plugin_active('bwp-minify/bwp-minify.php') ) {
 	$lmm_bwpminify_options = get_option( 'bwp_minify_general' );
 	if ($lmm_bwpminify_options['enable_min_js'] == 'yes') {
 		if ((strpos($lmm_bwpminify_options['input_ignore'], 'leafletmapsmarker') === false) || (strpos($lmm_bwpminify_options['input_ignore'], 'jquery-core') === false))  {
-			echo '<p><div class="notice notice-error" style="padding:10px;">' . sprintf(__('Warning: you are using the plugin "Better WordPress Minify" which can cause %1$s to break if the option "Minify JS files automatically?" is active. Please disable this option (BWP Minify / General Settings) or navigate to BWP Minify / "Manage Enqueued Files", click on "Scripts to be ignored (not minified)" and add %2$s (one line for each)','leaflet-maps-marker'), 'Leaflet Maps Marker', '<strong>leafletmapsmarker</strong>') . '</div></p>';
+			echo '<p><div class="notice notice-error" style="padding:10px;">' . wp_kses_post(sprintf(__('Warning: you are using the plugin "Better WordPress Minify" which can cause %1$s to break if the option "Minify JS files automatically?" is active. Please disable this option (BWP Minify / General Settings) or navigate to BWP Minify / "Manage Enqueued Files", click on "Scripts to be ignored (not minified)" and add %2$s (one line for each)','leaflet-maps-marker'), 'Maps Marker Lite', '<strong>leafletmapsmarker</strong>')) . '</div></p>';
 		}
 	}
 }
@@ -54,7 +54,7 @@ if (is_plugin_active('bwp-minify/bwp-minify.php') ) {
 if (is_plugin_active('wp-minify/wp-minify.php') ) {
 	$lmm_bwpminify_options = get_option( 'wp_minify' );
 	if ($lmm_bwpminify_options['enable_html'] == '1') {
-			echo '<p><div class="notice notice-error" style="padding:10px;"><strong>' . sprintf(__('Warning: you are using the plugin "WP Minify" which is causing %1$s layer maps to break as the option "Enable HTML Minification" is active. Please disable this option under Settings / WP Minify.','leaflet-maps-marker'), 'Leaflet Maps Marker') . '</strong></div></p>';
+			echo '<p><div class="notice notice-error" style="padding:10px;"><strong>' . wp_kses_post(sprintf(__('Warning: you are using the plugin "WP Minify" which is causing %1$s layer maps to break as the option "Enable HTML Minification" is active. Please disable this option under Settings / WP Minify.','leaflet-maps-marker'), 'Maps Marker Lite')) . '</strong></div></p>';
 	}
 }
 //info: plugin W3 Total Cache check for Minify & CDN
@@ -92,11 +92,11 @@ if (is_plugin_active('w3-total-cache/w3-total-cache.php') ) {
 }
 //info: plugin Root Relative URLs
 if (is_plugin_active('root-relative-urls/sb_root_relative_urls.php') ) {
-	echo '<p><div class="notice notice-error" style="padding:10px;">' . sprintf(__('Warning: you are using the plugin %1$s which is causing maps created with %2$s to break! Please deactivate that plugin so that maps can be displayed properly.','leaflet-maps-marker'), '"Root Relative URLs"', '"Leaflet Maps Marker"' ) . '</div></p>';
+	echo '<p><div class="notice notice-error" style="padding:10px;">' . wp_kses_post(sprintf(__('Warning: you are using the plugin %1$s which is causing maps created with %2$s to break! Please deactivate that plugin so that maps can be displayed properly.','leaflet-maps-marker'), '"Root Relative URLs"', '"Maps Marker Lite"' )) . '</div></p>';
 }
 //info: plugin WP Deferred JavaScripts
 if (is_plugin_active('wp-deferred-javascripts/wp-deferred-javascripts.php') ) {
-	echo '<p><div class="notice notice-error" style="padding:10px;">' . sprintf(__('Warning: you are using the plugin %1$s which is causing maps created with %2$s to break! Please deactivate that plugin so that maps can be displayed properly.','leaflet-maps-marker'), '"WP Deferred JavaScripts"', '"Leaflet Maps Marker"' ) . '</div></p>';
+	echo '<p><div class="notice notice-error" style="padding:10px;">' . wp_kses_post(sprintf(__('Warning: you are using the plugin %1$s which is causing maps created with %2$s to break! Please deactivate that plugin so that maps can be displayed properly.','leaflet-maps-marker'), '"WP Deferred JavaScripts"', '"Maps Marker Lite"' )) . '</div></p>';
 }
 //info: Page Builder by SiteOrigin plugin incompatibility
 if (is_plugin_active('siteorigin-panels/siteorigin-panels.php') ) {
@@ -109,7 +109,7 @@ if (is_plugin_active('siteorigin-panels/siteorigin-panels.php') ) {
 }
 //info: plugin WP External Links
 if (is_plugin_active('wp-external-links/wp-external-links.php') ) {
-	echo '<p><div class="notice notice-error" style="padding:10px;">' . sprintf(__('Warning: you are using the plugin %1$s which can cause layer maps to break - please deactivate the plugin %1$s in order to display maps created with %2$s properly!','leaflet-maps-marker'), '"WP External Links"', '"Leaflet Maps Marker"' ) . '</div></p>';
+	echo '<p><div class="notice notice-error" style="padding:10px;">' . wp_kses_post(sprintf(__('Warning: you are using the plugin %1$s which can cause layer maps to break - please deactivate the plugin %1$s in order to display maps created with %2$s properly!','leaflet-maps-marker'), '"WP External Links"', '"Maps Marker Lite"' )) . '</div></p>';
 }
 //info: check if custom mapbox basemaps are used
 if ( ($lmm_options[ 'mapbox_user' ] != 'mapbox') || ($lmm_options[ 'mapbox2_user' ] != 'mapbox') || ($lmm_options[ 'mapbox3_user' ] != 'mapbox') ) {
@@ -132,7 +132,7 @@ if (is_plugin_active('autoptimize/autoptimize.php') ) {
 //info: check if plugin directory has not been renamed (=broken GeoJSON)
 $plugin_basename = explode("/", plugin_basename( __FILE__ ));
 if ($plugin_basename[0] != 'leaflet-maps-marker') {
-	echo '<p><div class="notice notice-error" style="padding:10px;">' . sprintf(__('Warning: you are using the custom directory name %1$s for the plugin %2$s which causes layer maps to break!<br/>To fix this, please disable the plugin temporarily, rename the current plugin folder located at %3$s to %4$s and re-enable the plugin.','leaflet-maps-marker'), '<strong>' . $plugin_basename[0] . '</strong>', '<strong>Leaflet Maps Marker</strong>', WP_PLUGIN_DIR, '<strong>leaflet-maps-marker</strong>') . '</div></p>';
+	echo '<p><div class="notice notice-error" style="padding:10px;">' . wp_kses_post(sprintf(__('Warning: you are using the custom directory name %1$s for the plugin %2$s which causes layer maps to break!<br/>To fix this, please disable the plugin temporarily, rename the current plugin folder located at %3$s to %4$s and re-enable the plugin.','leaflet-maps-marker'), '<strong>' . esc_html($plugin_basename[0]) . '</strong>', '<strong>Maps Marker Lite</strong>', esc_html(WP_PLUGIN_DIR), '<strong>leaflet-maps-marker</strong>')) . '</div></p>';
 }
 //info: compatibility check for Page Builder by SiteOrigin plugin incompatibility + Yoast SEO incompatibility
 if ( (is_plugin_active('siteorigin-panels/siteorigin-panels.php')) && (is_plugin_active('wordpress-seo/wp-seo.php')) ) {
@@ -196,7 +196,7 @@ if (is_plugin_active('wp-super-cache/wp-cache.php') ) {
 }
 //info: Admin Custom Login
 if (is_plugin_active('admin-custom-login/admin-custom-login.php') ) {
-	echo '<p><div class="notice notice-error" style="padding:10px;">' . sprintf(__('Warning: you are using the plugin "%1$s" which is currently causing the navigation on %2$s settings page to break!<br/>To fix this, please temporarily deactivate this plugin if you want change the settings!','leaflet-maps-marker'), 'Admin Custom Login', 'Leaflet Maps Marker') . '</div></p>';
+	echo '<p><div class="notice notice-error" style="padding:10px;">' . wp_kses_post(sprintf(__('Warning: you are using the plugin "%1$s" which is currently causing the navigation on %2$s settings page to break!<br/>To fix this, please temporarily deactivate this plugin if you want change the settings!','leaflet-maps-marker'), 'Admin Custom Login', 'Maps Marker Lite')) . '</div></p>';
 }
 //info: Fast Velocity Minify
 if (is_plugin_active('fast-velocity-minify/fvm.php') ) {

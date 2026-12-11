@@ -282,10 +282,6 @@ class Class_leaflet_options {
 					$(this).parent().css("background", "none").css("color", "inherit").css("fontWeight", "normal");
 			});
 
-			//info:  Browser compatibility
-			if ($.browser.mozilla)
-			         $("form").attr("autocomplete", "off");
-
 			//info: warn on unsaved changes when leaving page
 			var unsaved = false;
 			$(":input").change(function(){

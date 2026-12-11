@@ -42,6 +42,8 @@ $layerid = isset($_GET['layerid']) ? intval($_GET['layerid']) : ''; //info: for 
 if (!empty($action)) {
 	$layernonce = isset($_POST['_wpnonce']) ? esc_attr__($_POST['_wpnonce']) : (isset($_GET['_wpnonce']) ? esc_attr__($_GET['_wpnonce']) : '');
 	if (! wp_verify_nonce($layernonce, 'layer-nonce') ) { die('<br/>'.__('Security check failed - please call this function from the according admin page!','leaflet-maps-marker').''); };
+	//info: the basemap is written into JavaScript - only store a value that cannot leave its place there (stored XSS)
+	if (isset($_POST['basemap'])) { $_POST['basemap'] = lmm_sanitize_basemap(sanitize_text_field(wp_unslash($_POST['basemap']))); }
   if ($action == 'add') {
   if ( ($lat_check != NULL) && ($lon_check != NULL) ) {
 		global $current_user;
@@ -207,7 +209,7 @@ else {
     $id = intval($_GET['id']);
     $row = $wpdb->get_row('SELECT l.id as lid, l.name as lname, l.basemap as lbasemap, l.layerzoom as llayerzoom, l.mapwidth as lmapwidth, l.mapwidthunit as lmapwidthunit, l.mapheight as lmapheight, l.panel as lpanel, l.layerviewlat as llayerviewlat, l.layerviewlon as llayerviewlon, l.createdby as lcreatedby, l.createdon as lcreatedon, l.updatedby as lupdatedby, l.updatedon as lupdatedon, l.controlbox as lcontrolbox, l.overlays_custom as loverlays_custom, l.overlays_custom2 as loverlays_custom2, l.overlays_custom3 as loverlays_custom3, l.overlays_custom4 as loverlays_custom4,l.wms as lwms, l.wms2 as lwms2, l.wms3 as lwms3, l.wms4 as lwms4, l.wms5 as lwms5, l.wms6 as lwms6, l.wms7 as lwms7, l.wms8 as lwms8, l.wms9 as lwms9, l.wms10 as lwms10, l.listmarkers as llistmarkers, l.multi_layer_map as lmulti_layer_map, l.address as laddress, m.id as markerid, m.markername as markername, m.lat as mlat, m.lon as mlon, m.icon as micon, m.popuptext as mpopuptext, m.zoom as mzoom, m.mapwidth as mmapwidth, m.mapwidthunit as mmapwidthunit,m.mapheight as mmapheight, m.address as maddress FROM `'.$table_name_layers.'` as l LEFT OUTER JOIN `'.$table_name_markers.'` AS m ON l.id=m.layer WHERE l.id='.$id, ARRAY_A);
     $name = htmlspecialchars($row['lname']);
-    $basemap = $row['lbasemap'];
+    $basemap = lmm_sanitize_basemap($row['lbasemap']); //info: written into JavaScript below
 	//info: fallback for existing maps if Google API is disabled
     if (($lmm_options['google_maps_api_status'] == 'disabled') && (($basemap == 'googleLayer_roadmap') || ($basemap == 'googleLayer_satellite') || ($basemap == 'googleLayer_hybrid') || ($basemap == 'googleLayer_terrain')) ) {
 		$basemap = 'osm_mapnik';
@@ -409,7 +411,7 @@ if ( $edit_status == 'updated') {
 						<?php wp_nonce_field('layer-nonce'); ?>
 						<input type="hidden" name="id" value="<?php echo $id ?>" />
 						<input type="hidden" name="action" value="delete" />
-						<?php $confirm = sprintf( esc_attr__('Do you really want to delete layer %1$s (ID %2$s)?','leaflet-maps-marker'), $row['lname'], $id) ?>
+						<?php $confirm = sprintf( esc_attr__('Do you really want to delete layer %1$s (ID %2$s)?','leaflet-maps-marker'), esc_js(stripslashes($row['lname'])), $id) ?>
 						<input id="delete" class="submit button-secondary lmm-nav-secondary" style="color:#FF0000;margin-left:20px;" type="submit" name="layer" value="<?php _e('delete layer only', 'leaflet-maps-marker') ?>" onclick="return confirm('<?php echo $confirm ?>')"/>
 					</form>
 				</td>
@@ -438,7 +440,7 @@ if ( $edit_status == 'updated') {
 						<?php wp_nonce_field('layer-nonce'); ?>
 						<input type="hidden" name="id" value="<?php echo $id ?>" />
 						<input type="hidden" name="action" value="deleteboth" />
-						<?php $confirm2 = sprintf( esc_attr__('Do you really want to delete layer %1$s (ID %2$s) and all %3$s assigned markers?','leaflet-maps-marker'), $row['lname'], $id, $markercount) ?>
+						<?php $confirm2 = sprintf( esc_attr__('Do you really want to delete layer %1$s (ID %2$s) and all %3$s assigned markers?','leaflet-maps-marker'), esc_js(stripslashes($row['lname'])), $id, $markercount) ?>
 						<?php if ($multi_layer_map == 0) {
 							echo "<input id='delete_layer_and_markers' class='submit button-secondary lmm-nav-secondary' style='color:#FF0000;margin-left:20px;' type='submit' name='layer' value='" . __('delete layer AND assigned markers', 'leaflet-maps-marker') . "' onclick='return confirm(\"".$confirm2 ."\")' />";
 						} ?>
@@ -778,7 +780,7 @@ if ( $edit_status == 'updated') {
 								if ( (isset($lmm_options[ 'defaults_layer_listmarkers_show_icon' ]) == TRUE ) && ($lmm_options[ 'defaults_layer_listmarkers_show_icon' ] == 1 ) ) {
 									echo '<tr><td class="lmm-listmarkers-icon">';
 									if ($row['micon'] != null) {
-										echo '<img src="' . LEAFLET_PLUGIN_ICONS_URL . '/'.$row['micon'].'" />';
+										echo '<img src="' . esc_url(LEAFLET_PLUGIN_ICONS_URL . '/' . lmm_sanitize_icon($row['micon'])) . '" />';
 									} else {
 										echo '<img src="' . LEAFLET_PLUGIN_URL . 'leaflet-dist/images/marker.png" />';
 									};
@@ -1078,7 +1080,7 @@ if ( $edit_status == 'updated') {
 						<?php wp_nonce_field('layer-nonce'); ?>
 						<input type="hidden" name="id" value="<?php echo $id ?>" />
 						<input type="hidden" name="action" value="delete" />
-						<?php $confirm = sprintf( esc_attr__('Do you really want to delete layer %1$s (ID %2$s)?','leaflet-maps-marker'), $row['lname'], $id) ?>
+						<?php $confirm = sprintf( esc_attr__('Do you really want to delete layer %1$s (ID %2$s)?','leaflet-maps-marker'), esc_js(stripslashes($row['lname'])), $id) ?>
 						<input id="delete" class="submit button-secondary lmm-nav-secondary" style="color:#FF0000;margin-left:20px;" type="submit" name="layer" value="<?php _e('delete layer only', 'leaflet-maps-marker') ?>" onclick="return confirm('<?php echo $confirm ?>')"/>
 					</form>
 				</td>
@@ -1107,7 +1109,7 @@ if ( $edit_status == 'updated') {
 						<?php wp_nonce_field('layer-nonce'); ?>
 						<input type="hidden" name="id" value="<?php echo $id ?>" />
 						<input type="hidden" name="action" value="deleteboth" />
-						<?php $confirm2 = sprintf( esc_attr__('Do you really want to delete layer %1$s (ID %2$s) and all %3$s assigned markers?','leaflet-maps-marker'), $row['lname'], $id, $markercount) ?>
+						<?php $confirm2 = sprintf( esc_attr__('Do you really want to delete layer %1$s (ID %2$s) and all %3$s assigned markers?','leaflet-maps-marker'), esc_js(stripslashes($row['lname'])), $id, $markercount) ?>
 						<?php if ($multi_layer_map == 0) {
 							echo "<input id='delete_layer_and_markers' class='submit button-secondary lmm-nav-secondary' style='color:#FF0000;margin-left:20px;' type='submit' name='layer' value='" . __('delete layer AND assigned markers', 'leaflet-maps-marker') . "' onclick='return confirm(\"".$confirm2 ."\")' />";
 						} ?>
@@ -1224,7 +1226,7 @@ $markernonce = wp_create_nonce('marker-nonce'); //info: for delete-links
   else
     foreach ($layer_marker_list_table as $row){
 	//info: set column display variables - need for for-each
-	$column_layer_name = '<td class="lmm-border">' . $row['lname'] . '</td>';
+	$column_layer_name = '<td class="lmm-border">' . stripslashes(esc_html($row['lname'])) . '</td>';
 	$column_address = ((isset($lmm_options[ 'misc_marker_listing_columns_address' ] ) == TRUE ) && ( $lmm_options[ 'misc_marker_listing_columns_address' ] == 1 )) ? '<td class="lmm-border">' . stripslashes(htmlspecialchars($row['maddress'])) . '</td>' : '';
 	$column_openpopup = ((isset($lmm_options[ 'misc_marker_listing_columns_openpopup' ] ) == TRUE ) && ( $lmm_options[ 'misc_marker_listing_columns_openpopup' ] == 1 )) ?
 '<td class="lmm-border">' . $row['mopenpopup'] . '</td>' : '';
@@ -1233,7 +1235,7 @@ $markernonce = wp_create_nonce('marker-nonce'); //info: for delete-links
 	$column_zoom = ((isset($lmm_options[ 'misc_marker_listing_columns_zoom' ] ) == TRUE ) && ( $lmm_options[ 'misc_marker_listing_columns_zoom' ] == 1 )) ? '<td style="text-align:center;" class="lmm-border">' . $row['mzoom'] . '</td>' : '';
 	$column_controlbox = ((isset($lmm_options[ 'misc_marker_listing_columns_controlbox' ] ) == TRUE ) && ( $lmm_options[ 'misc_marker_listing_columns_controlbox' ] == 1 )) ? '<td style="text-align:center;" class="lmm-border">'.$row['mcontrolbox'].'</td>' : '';
 	$column_shortcode = ((isset($lmm_options[ 'misc_marker_listing_columns_shortcode' ] ) == TRUE ) && ( $lmm_options[ 'misc_marker_listing_columns_shortcode' ] == 1 )) ? '<td class="lmm-border"><input ' . $shortcode_select . ' style="width:206px;background:#f3efef;" type="text" value="[' . htmlspecialchars($lmm_options[ 'shortcode' ]) . ' marker=&quot;' . $row['markerid'] . '&quot;]" readonly></td>' : '';
-	$column_basemap = ((isset($lmm_options[ 'misc_marker_listing_columns_basemap' ] ) == TRUE ) && ( $lmm_options[ 'misc_marker_listing_columns_basemap' ] == 1 )) ? '<td class="lmm-border">' . $row['mbasemap'] . '</td>' : '';
+	$column_basemap = ((isset($lmm_options[ 'misc_marker_listing_columns_basemap' ] ) == TRUE ) && ( $lmm_options[ 'misc_marker_listing_columns_basemap' ] == 1 )) ? '<td class="lmm-border">' . esc_html($row['mbasemap']) . '</td>' : '';
 	$column_createdby = ((isset($lmm_options[ 'misc_marker_listing_columns_createdby' ] ) == TRUE ) && ( $lmm_options[ 'misc_marker_listing_columns_createdby' ] == 1 )) ? '<td class="lmm-border">' . esc_html($row['mcreatedby']) . '</td>' : '';
 	$column_createdon = ((isset($lmm_options[ 'misc_marker_listing_columns_createdon' ] ) == TRUE ) && ( $lmm_options[ 'misc_marker_listing_columns_createdon' ] == 1 )) ? '<td class="lmm-border">' . $row['mcreatedon'] . '</td>' : '';
 	$column_updatedby = ((isset($lmm_options[ 'misc_marker_listing_columns_updatedby' ] ) == TRUE ) && ( $lmm_options[ 'misc_marker_listing_columns_updatedby' ] == 1 )) ? '<td class="lmm-border">' . esc_html($row['mupdatedby']) . '</td>' : '';
@@ -1246,7 +1248,7 @@ $markernonce = wp_create_nonce('marker-nonce'); //info: for delete-links
       <td class="lmm-border">'.$row['markerid'].'</td>
       <td class="lmm-border">';
       if ($row['micon'] != null) {
-         echo '<img src="' . LEAFLET_PLUGIN_ICONS_URL . '/'.$row['micon'].'" title="'.$row['micon'].'" />';
+         echo '<img src="' . esc_url(LEAFLET_PLUGIN_ICONS_URL . '/' . lmm_sanitize_icon($row['micon'])) . '" title="' . esc_attr(lmm_sanitize_icon($row['micon'])) . '" />';
          } else {
          echo '<img src="' . LEAFLET_PLUGIN_URL . 'leaflet-dist/images/marker.png" title="' . esc_attr__('standard icon','leaflet-maps-marker') . '" />';};
       echo '</td>
@@ -1287,7 +1289,7 @@ var markers = {};
   selectlayer = new L.Map("selectlayer", { dragging: <?php echo $lmm_options['misc_map_dragging'] ?>, touchZoom: <?php echo $lmm_options['misc_map_touchzoom'] ?>, scrollWheelZoom: <?php echo $lmm_options['misc_map_scrollwheelzoom'] ?>, doubleClickZoom: <?php echo $lmm_options['misc_map_doubleclickzoom'] ?>, boxzoom: <?php echo $lmm_options['map_interaction_options_boxzoom'] ?>, trackResize: <?php echo $lmm_options['misc_map_trackresize'] ?>, worldCopyJump: <?php echo $lmm_options['map_interaction_options_worldcopyjump'] ?>, closePopupOnClick: <?php echo $lmm_options['misc_map_closepopuponclick'] ?>, keyboard: <?php echo $lmm_options['map_keyboard_navigation_options_keyboard'] ?>, keyboardPanOffset: <?php echo intval($lmm_options['map_keyboard_navigation_options_keyboardpanoffset']) ?>, keyboardZoomOffset: <?php echo intval($lmm_options['map_keyboard_navigation_options_keyboardzoomoffset']) ?>, inertia: <?php echo $lmm_options['map_panning_inertia_options_inertia'] ?>, inertiaDeceleration: <?php echo intval($lmm_options['map_panning_inertia_options_inertiadeceleration']) ?>, inertiaMaxSpeed: <?php echo intval($lmm_options['map_panning_inertia_options_inertiamaxspeed']) ?>, zoomControl: <?php echo $lmm_options['misc_map_zoomcontrol'] ?>, crs: <?php echo $lmm_options['misc_projections'] ?> });
 	<?php
 		$attrib_prefix_affiliate = ($lmm_options['affiliate_id'] == NULL) ? 'go' : intval($lmm_options['affiliate_id']) . '.html';
-		$attrib_prefix = '<a tabindex=\"115\" href=\"https://www.mapsmarker.com/' . $attrib_prefix_affiliate . '\" target=\"_blank\" title=\"' . esc_attr__('Leaflet Maps Marker for WordPress - helping you to share your favorite spots and tracks','leaflet-maps-marker') . '\">MapsMarker.com</a> (<a href=\"http://www.leafletjs.com\" target=\"_blank\" title=\"' . sprintf(esc_attr__('%1$s is based on Leaflet.js maintained by Vladimir Agafonkin','leaflet-maps-marker'), 'Leaflet Maps Marker') . '\">Leaflet</a>/<a href=\"https://mapicons.mapsmarker.com\" target=\"_blank\" title=\"' . sprintf(esc_attr__('%1$s uses icons from the Maps Icons Collection maintained by Nicolas Mollet','leaflet-maps-marker'), 'Leaflet Maps Marker') . '\">icons</a>)';
+		$attrib_prefix = '<a tabindex=\"115\" href=\"https://www.mapsmarker.com/' . $attrib_prefix_affiliate . '\" target=\"_blank\" title=\"' . esc_attr__('Leaflet Maps Marker for WordPress - helping you to share your favorite spots and tracks','leaflet-maps-marker') . '\">MapsMarker.com</a> (<a href=\"http://www.leafletjs.com\" target=\"_blank\" title=\"' . sprintf(esc_attr__('%1$s is based on Leaflet.js maintained by Vladimir Agafonkin','leaflet-maps-marker'), 'Maps Marker Lite') . '\">Leaflet</a>/<a href=\"https://mapicons.mapsmarker.com\" target=\"_blank\" title=\"' . sprintf(esc_attr__('%1$s uses icons from the Maps Icons Collection maintained by Nicolas Mollet','leaflet-maps-marker'), 'Maps Marker Lite') . '\">icons</a>)';
 		$osm_editlink = ($lmm_options['misc_map_osm_editlink'] == 'show') ? '&nbsp;(<a href=\"https://www.openstreetmap.org/edit?editor=' . $lmm_options['misc_map_osm_editlink_editor'] . '&amp;lat=' . $layerviewlat . '&amp;lon=' . $layerviewlon . '&zoom=' . $layerzoom . '\" target=\"_blank\" title=\"' . esc_attr__('help OpenStreetMap.org to improve map details','leaflet-maps-marker') . '\">' . __('edit','leaflet-maps-marker') . '</a>)' : '';
 		$attrib_stamen = '<a target=\"_blank\" href=\"http://maps.stamen.com/\">' . esc_attr__('Map tiles','leaflet-maps-marker') . '</a>: <a target=\"_blank\" href=\"http://stamen.com\">Stamen Design</a>, <a target=\"_blank\" href=\"https://creativecommons.org/licenses/by/3.0\">CC BY 3.0</a>, ' . esc_attr__('Data','leaflet-maps-marker') . ' &copy <a target=\"blank\" href=\"https://www.openstreetmap.org/copyright\">' . __('OpenStreetMap contributors','leaflet-maps-marker') . '</a>' . $osm_editlink;
 		$attrib_basemapat = __("Map",'leaflet-maps-marker').': <a href=\"https://www.basemap.at\" target=\"_blank\" style=\"\">basemap.at</a>';

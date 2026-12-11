@@ -180,7 +180,7 @@ if ( ($action == 'add') || ($action == 'edit') || ($action == 'duplicate') ) {
 					}
 				}
 				if ($scripts_found != '') {
-					echo '<p><div class="notice notice-error" style="padding:10px;">' . sprintf(__('<b>Warning: an active plugin or theme is also embedding the Google Maps API (script handle: %1$s) - this can break (Google) maps and address search on backend for %2$s!</b><br/>To fix this, please either remove that additional Google Maps API call manually or enable the compatibility option "<a href="%3$s">Deregister Google Maps API scripts enqueued by third parties</a>"','leaflet-maps-marker'), $scripts_found, 'Leaflet Maps Marker', LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_settings#lmm-basemaps-google_js_api') . '</div></p>';
+					echo '<p><div class="notice notice-error" style="padding:10px;">' . wp_kses_post(sprintf(__('<b>Warning: an active plugin or theme is also embedding the Google Maps API (script handle: %1$s) - this can break (Google) maps and address search on backend for %2$s!</b><br/>To fix this, please either remove that additional Google Maps API call manually or enable the compatibility option "<a href="%3$s">Deregister Google Maps API scripts enqueued by third parties</a>"','leaflet-maps-marker'), esc_html($scripts_found), 'Maps Marker Lite', esc_url(LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_settings#lmm-basemaps-google_js_api'))) . '</div></p>';
 				}
 			}
 		}
@@ -224,7 +224,9 @@ if ( ($action == 'add') || ($action == 'edit') || ($action == 'duplicate') ) {
 	if (isset($plugin_updates->response['leaflet-maps-marker/leaflet-maps-marker.php']->new_version)) {
 		$plugin_updates_lmm_installed = get_option("leafletmapsmarker_version");
 		$plugin_updates_lmm_new_version = $plugin_updates->response['leaflet-maps-marker/leaflet-maps-marker.php']->new_version;
-		echo '<p><div class="updated" style="padding:5px;"><strong>' . __('Leaflet Maps Marker - plugin update available!','leaflet-maps-marker') . '</strong><br/>' . sprintf(__('You are currently using v%1s and the plugin author highly recommends updating to v%2s for new features, bugfixes and updated translations (please see <a href="http://mapsmarker.com/v%3s" target="_blank">this blog post</a> for more details about the latest release).','leaflet-maps-marker'), $plugin_updates_lmm_installed, $plugin_updates_lmm_new_version, $plugin_updates_lmm_new_version) . '<br/>';
+		//info: release posts of this plugin are at mapsmarker.com/lmm-v<version> - mapsmarker.com/v<version> belongs to Maps Marker Pro. The address is replaced in the translated text to keep the existing translations (two of them write it with a space after "http:")
+		$plugin_updates_lmm_text = preg_replace('#https?:\s*/+(?:www\.)?mapsmarker\.com/v(?=%3)#', 'https://www.mapsmarker.com/lmm-v', __('You are currently using v%1s and the plugin author highly recommends updating to v%2s for new features, bugfixes and updated translations (please see <a href="http://mapsmarker.com/v%3s" target="_blank">this blog post</a> for more details about the latest release).','leaflet-maps-marker'));
+		echo '<p><div class="updated" style="padding:5px;"><strong>' . esc_html__('Leaflet Maps Marker - plugin update available!','leaflet-maps-marker') . '</strong><br/>' . wp_kses_post(sprintf($plugin_updates_lmm_text, esc_html($plugin_updates_lmm_installed), esc_html($plugin_updates_lmm_new_version), rawurlencode($plugin_updates_lmm_new_version))) . '<br/>';
 		if ( current_user_can( 'update_plugins' ) ) {
 			echo sprintf(__('Update instruction: please start the update from the <a href="%1s">Updates-page</a>.','leaflet-maps-marker'), get_admin_url() . 'update-core.php' ) . '</div></p>';
 		} else {
@@ -262,7 +264,9 @@ if ( ($action == 'add') || ($action == 'edit') || ($action == 'duplicate') ) {
 		} else {
 			echo '<p style="margin:5px; 0;"><span style="font-weight:bold;font-size:125%;">' . sprintf(__('Leaflet Maps Marker has been successfully updated from version %1s to %2s!','leaflet-maps-marker'), $lmm_version_old, $lmm_version_new) . '</span></p>';
 		}
-		echo 'Please visit <a href="https://www.mapsmarker.com/news/leaflet-maps-marker-retirement" target="_blank">https://www.mapsmarker.com/news/leaflet-maps-marker-retirement</a> for details about this release.'.PHP_EOL;
+		//info: no dynamic changelog yet (maps-marker-pro#378) - link to the release post of the installed version
+		echo '<p style="margin:5px 0;"><a href="' . esc_url(LEAFLET_RELEASE_NOTES_URL . rawurlencode((string) $lmm_version_new)) . '" target="_blank" style="font-weight:bold;">' . esc_html(sprintf(__('See what is new in version %s','leaflet-maps-marker'), $lmm_version_new)) . '</a></p>'.PHP_EOL;
+		echo esc_html__('Back in development: the next major version, Maps Marker Lite, is built on the code of Maps Marker Pro and takes over your maps.','leaflet-maps-marker') . ' <a href="' . esc_url(LEAFLET_UPGRADE_URL) . '" target="_blank">' . esc_html__('Need more features today? Maps Marker Pro','leaflet-maps-marker') . '</a>'.PHP_EOL;
 		echo '<form method="post" style="padding:2px 0 6px 0;">
 			<input type="hidden" name="update_info_action" value="hide" />
 			<input class="button-secondary" type="submit" value="' . esc_attr__('hide', 'leaflet-maps-marker') . '"/><div style="display:inline-block;margin:5px 0 0 10px;"><a style="text-decoration:none;" href="' . LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade">' . __('Upgrade to pro version for even more features - click here to find out how you can start a free 30-day-trial easily','leaflet-maps-marker') . '</a></div></form></div>';
@@ -282,12 +286,12 @@ if ( ($action == 'add') || ($action == 'edit') || ($action == 'duplicate') ) {
 		} 
 	?>
 	  <tr>
-		<td style="padding:0 0 1px 5px;"><div class="logo-rtl"><a href="<?php echo LEAFLET_WP_ADMIN_URL ?>admin.php?page=leafletmapsmarker_pro_upgrade" title="<?php _e('Upgrade to pro version for even more features - click here to find out how you can start a free 30-day-trial easily','leaflet-maps-marker'); ?>"><img src="<?php echo LEAFLET_PLUGIN_URL ?>inc/img/logo-mapsmarker.png" width="65" height="65" alt="Leaflet Maps Marker Plugin Logo by Julia Loew, www.weiderand.net" /></a></div>
+		<td style="padding:0 0 1px 5px;"><div class="logo-rtl"><a href="<?php echo esc_url(LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade'); ?>" title="<?php esc_attr_e('Upgrade to pro version for even more features - click here to find out how you can start a free 30-day-trial easily','leaflet-maps-marker'); ?>"><img src="<?php echo esc_url(LEAFLET_PLUGIN_URL . 'inc/img/logo-mapsmarker.png'); ?>" width="65" height="65" alt="Maps Marker Lite" /></a></div>
 	<?php
 		require_once(ABSPATH . WPINC . DIRECTORY_SEPARATOR . 'plugin.php');
 		$free_version = get_plugin_data(WP_PLUGIN_DIR . DIRECTORY_SEPARATOR . 'leaflet-maps-marker' . DIRECTORY_SEPARATOR . 'leaflet-maps-marker.php');
 	?>
-	<div style="font-size:1.5em;margin-top:7px;"><span style="font-weight:bold;">Leaflet Maps Marker<sup style="font-size:75%;">&reg;</sup> v<?php echo $free_version['Version']; ?></span> (retired &amp; no longer supported - <a href="<?php echo LEAFLET_WP_ADMIN_URL; ?>admin.php?page=leafletmapsmarker_pro_upgrade" title="<?php esc_attr_e('view retirement info & coupon code for Maps Marker Pro upgrade','leaflet-maps-marker');?>"> an update to Maps Marker Pro is highly recommended!</a>)</div>
+	<div style="font-size:1.5em;margin-top:7px;"><span style="font-weight:bold;">Maps Marker Lite v<?php echo esc_html($free_version['Version']); ?></span> (<?php esc_html_e('formerly Leaflet Maps Marker, back in development','leaflet-maps-marker'); ?> - <a href="<?php echo esc_url(LEAFLET_WP_ADMIN_URL . 'admin.php?page=leafletmapsmarker_pro_upgrade'); ?>"><?php esc_html_e('more features with Maps Marker Pro','leaflet-maps-marker'); ?></a>)</div>
 	  <p style="margin:8px 0 0 0;line-height:32px;">
 	  <a class="<?php echo $buttonclass1; ?>" href="<?php echo LEAFLET_WP_ADMIN_URL ?>admin.php?page=leafletmapsmarker_markers"><img src="<?php echo LEAFLET_PLUGIN_URL ?>inc/img/icon-menu-list.png" width="10" height="10" /> <?php _e("List all markers", "leaflet-maps-marker") ?></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 	  <a class="<?php echo $buttonclass2; ?>" href="<?php echo LEAFLET_WP_ADMIN_URL ?>admin.php?page=leafletmapsmarker_marker" title="<?php esc_attr_e('Use markers to display a single location (for multiple locations, create a layer first).','leaflet-maps-marker'); ?>"><img src="<?php echo LEAFLET_PLUGIN_URL ?>inc/img/icon-menu-add.png" width="10" height="10" /> <?php _e("Add new marker", "leaflet-maps-marker"); ?></a>&nbsp;&nbsp;&nbsp; &nbsp;&nbsp;

@@ -146,11 +146,12 @@ if (!lmm_is_plugin_active('leaflet-maps-marker/leaflet-maps-marker.php') ) {
 				//info: strip evil scripts
 				if ($lmm_options['wp_kses_status'] == 'enabled') {
 					$mpopuptext = wp_kses($mpopuptext, array_merge($allowedposttags, $additionaltags));
+					$mpopuptext = str_replace('"', '\'', $mpopuptext); //info: wp_kses puts double quotes around attribute values that had none - they would end the JSON string
 				}
 				if ($lmm_options['directions_popuptext_panel'] == 'yes') {
 
 					$mpopuptext_css = ($marker['mpopuptext'] != NULL) ? "border-top:1px solid #f0f0e7;padding-top:5px;margin-top:5px;clear:both;" : "";
-					$mpopuptext = $mpopuptext . "<div class='popup-directions' style='" . $mpopuptext_css . "'>" . $maddress . " (";
+					$mpopuptext = $mpopuptext . "<div class='popup-directions' style='" . $mpopuptext_css . "'>" . esc_html($maddress) . " (";
 
 					if ($lmm_options['directions_provider'] == 'googlemaps') {
 						if ( isset($lmm_options['google_maps_base_domain_custom']) && ($lmm_options['google_maps_base_domain_custom'] == NULL) ) { $gmaps_base_domain_directions = $lmm_options['google_maps_base_domain']; } else { $gmaps_base_domain_directions = urlencode($lmm_options['google_maps_base_domain_custom']); }
@@ -313,8 +314,9 @@ if (!lmm_is_plugin_active('leaflet-maps-marker/leaflet-maps-marker.php') ) {
 				//info: strip evil scripts
 				if ($lmm_options['wp_kses_status'] == 'enabled') {
 					$mpopuptext = wp_kses($mpopuptext, array_merge($allowedposttags, $additionaltags));
+					$mpopuptext = str_replace('"', '\'', $mpopuptext); //info: wp_kses puts double quotes around attribute values that had none - they would end the JSON string
 				}
-				$mpopuptext = $mpopuptext . "<div class='popup-directions' style='" . $mpopuptext_css . "'>" . $maddress . " (";
+				$mpopuptext = $mpopuptext . "<div class='popup-directions' style='" . $mpopuptext_css . "'>" . esc_html($maddress) . " (";
 
 				if ($lmm_options['directions_provider'] == 'googlemaps') {
 					if ( isset($lmm_options['google_maps_base_domain_custom']) && ($lmm_options['google_maps_base_domain_custom'] == NULL) ) { $gmaps_base_domain_directions = $lmm_options['google_maps_base_domain']; } else { $gmaps_base_domain_directions = urlencode($lmm_options['google_maps_base_domain_custom']); }

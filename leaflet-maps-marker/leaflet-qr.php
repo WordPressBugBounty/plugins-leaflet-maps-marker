@@ -3,9 +3,7 @@
  * qr feature removed due to request of WordPress plugin team (no direct access of plugin files allowed)
  *
 */
-$qr_link = filter_var($_SERVER['SCRIPT_URI'], FILTER_SANITIZE_URL);
-$cutoff_position = strpos($qr_link, 'wp-');
-$redirect_url = substr($qr_link, 0, $cutoff_position);
-header('Location: '.$redirect_url);
+//info: redirect to the home of the site, three folders above wp-content/plugins/leaflet-maps-marker/ - a relative target needs no server variable (SCRIPT_URI is not set on many servers, which ended in a redirect loop)
+header('Location: ../../../');
 die();
 ?>

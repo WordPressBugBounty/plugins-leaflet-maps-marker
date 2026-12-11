@@ -1107,6 +1107,14 @@ if (version_compare(get_option('leafletmapsmarker_version'),'3.12.9','=')) {
 		update_option('leafletmapsmarker_version_before_update', '3.12.9');
 	}
 	update_option('leafletmapsmarker_version', '3.12.10');
+}
+if (version_compare(get_option('leafletmapsmarker_version'),'3.12.10','=')) {
+	$version_before_update = get_transient( 'leafletmapsmarker_version_before_update' );
+	if ( $version_before_update === FALSE ) {
+		set_transient( 'leafletmapsmarker_version_before_update', 'MapsMarker-transient-for-dynamic-changelog', 60 );
+		update_option('leafletmapsmarker_version_before_update', '3.12.10');
+	}
+	update_option('leafletmapsmarker_version', '3.13');
 	//info: redirect to create marker page only on first plugin activation, otherwise redirect is also done on bulk plugin activations
 	if (get_option('leafletmapsmarker_redirect') == 'true')	{
 		update_option('leafletmapsmarker_redirect', 'false');

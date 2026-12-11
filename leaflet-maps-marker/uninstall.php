@@ -2,7 +2,7 @@
 //info: die if uninstall not called from Wordpress exit
 if ( !defined( 'WP_UNINSTALL_PLUGIN' ) )
 	exit ();
-$current_version = "v31210"; //2do: change on each update to current version!
+$current_version = "v313"; //2do: change on each update to current version!
 if (is_multisite()) {
 	global $wpdb;
 	$blogs = $wpdb->get_results("SELECT `blog_id` FROM {$wpdb->blogs}", ARRAY_A);
@@ -25,6 +25,7 @@ if (is_multisite()) {
 		if (!file_exists($lmm_pro_readme)) {
 			delete_transient( 'leafletmapsmarker_version_before_update' );
 			delete_transient('leafletmapsmarker_tinymce_custom_css');
+			delete_transient('leafletmapsmarker_dashboard_news');
 			delete_option('leafletmapsmarker_options');
 			delete_option('leafletmapsmarker_version');
 			delete_option('leafletmapsmarker_version_before_update');
@@ -68,6 +69,7 @@ if (is_multisite()) {
 			if (!file_exists($lmm_pro_readme)) {
 				delete_transient( 'leafletmapsmarker_version_before_update' );
 				delete_transient('leafletmapsmarker_tinymce_custom_css');
+				delete_transient('leafletmapsmarker_dashboard_news');
 				delete_option('leafletmapsmarker_options');
 				delete_option('leafletmapsmarker_version');
 				delete_option('leafletmapsmarker_version_before_update');
@@ -119,6 +121,7 @@ else
 	if (!file_exists($lmm_pro_readme)) {
 		delete_transient( 'leafletmapsmarker_version_before_update' );
 		delete_transient('leafletmapsmarker_tinymce_custom_css');
+		delete_transient('leafletmapsmarker_dashboard_news');
 		delete_option('leafletmapsmarker_options');
 		delete_option('leafletmapsmarker_version');
 		delete_option('leafletmapsmarker_version_before_update');

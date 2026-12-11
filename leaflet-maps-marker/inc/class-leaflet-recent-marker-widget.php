@@ -159,7 +159,7 @@ class Class_leaflet_recent_marker_widget extends WP_Widget {
 			foreach ($result as $row ) {
 				echo '<tr>';
 				if ($instance['lmm-widget-showicons'] == 'on') {
-					$icon = ($row['icon'] == NULL) ? LEAFLET_PLUGIN_URL . 'leaflet-dist/images/marker.png' : LEAFLET_PLUGIN_ICONS_URL . '/'.$row['icon'];
+					$icon = ($row['icon'] == NULL) ? LEAFLET_PLUGIN_URL . 'leaflet-dist/images/marker.png' : LEAFLET_PLUGIN_ICONS_URL . '/' . lmm_sanitize_icon($row['icon']);
 						if ($instance['lmm-widget-linktarget'] != 'none') {
 							echo '<td style="vertical-align:top;line-height:1.2em;padding-top:1px;min-width:30px;border:none;"><a href="' . LEAFLET_PLUGIN_URL . 'leaflet-' . $instance['lmm-widget-linktarget'] . '.php?marker='.$row['id'].'" title="' . esc_attr__('show map','leaflet-maps-marker') . ' (' . $instance['lmm-widget-linktarget'] . ')" target="_blank"><img alt="' . esc_attr__('show map','leaflet-maps-marker') . '" src="'.$icon.'"  width="' . intval($lmm_options[ 'defaults_marker_icon_iconsize_x' ]) . '" height="' . intval($lmm_options[ 'defaults_marker_icon_iconsize_y' ]) . '" class="lmm-widget-icon" /></a></td>';
 							} else {
@@ -196,7 +196,7 @@ class Class_leaflet_recent_marker_widget extends WP_Widget {
 						'</ol>'
 					);
 					$mpopuptext_sanitized = preg_replace($sanitize_popuptext_from, $sanitize_popuptext_to, stripslashes(preg_replace( '/(\015\012)|(\015)|(\012)/','<br />', do_shortcode($row['popuptext']))));
-					$popuptext = (!empty($row['popuptext'])) ? '<br/>' . $mpopuptext_sanitized : '';
+					$popuptext = (!empty($row['popuptext'])) ? '<br/>' . lmm_kses_popuptext($mpopuptext_sanitized) : ''; //info: same filter as for the popups of the maps
 					echo $popuptext;
 				}
 				if ($instance['lmm-widget-createdon'] == 'on') {
@@ -219,7 +219,7 @@ class Class_leaflet_recent_marker_widget extends WP_Widget {
 			echo '<p style="margin:0;"><a target="_blank" href="' . LEAFLET_PLUGIN_URL . 'leaflet-georss.php?layer=all" title="' . esc_attr__('via GeoRSS - please use RSS Reader like http://google.com/reader for example','leaflet-maps-marker') . '"><img src="' . LEAFLET_PLUGIN_URL . 'inc/img/icon-georss.png" alt="GeoRSS-Logo" /></a> <a target="_blank" href="' . LEAFLET_PLUGIN_URL . 'leaflet-georss.php?layer=all" title="' . esc_attr__('via GeoRSS - please use RSS Reader like http://google.com/reader for example','leaflet-maps-marker') . '">' . __('Subscribe to markers','leaflet-maps-marker') . '</a></p>';
 		}
 		if ($instance['lmm-widget-attributionlink'] == 'on') {
-			echo '<p style="margin:0;"><span style="font-size:x-small;line-height:1em;">' . __('powered by','leaflet-maps-marker') . ' <a href="https://www.mapsmarker.com/go" target="_blank" title="Leaflet Maps Marker WordPress Plugin" style="text-decoration:none;font-size:x-small;">MapsMarker.com</a></span></p>';
+			echo '<p style="margin:0;"><span style="font-size:x-small;line-height:1em;">' . esc_html__('powered by','leaflet-maps-marker') . ' <a href="https://www.mapsmarker.com/go" target="_blank" title="Maps Marker Lite WordPress Plugin" style="text-decoration:none;font-size:x-small;">MapsMarker.com</a></span></p>';
 		}
 		echo $after_widget;
 	}//info: END function public function widget($args, $instance)
